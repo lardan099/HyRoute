@@ -173,7 +173,7 @@ func (c *Controller) httpFetch(ctx context.Context, rawURL string) (FetchResult,
 	if c.Device != nil {
 		c.Device(u.Hostname()).setHeaders(req.Header)
 	}
-	res, headers, err := c.requestSubscription(req)
+	res, headers, err := c.requestSubscription(req, false)
 	if err != nil {
 		return FetchResult{}, err
 	}
@@ -187,7 +187,7 @@ func (c *Controller) httpFetch(ctx context.Context, rawURL string) (FetchResult,
 			compat := req.Clone(compatCtx)
 			compat.Header.Set("User-Agent", "Happ/HyRoute-"+c.Version+" HyRoute/"+c.Version)
 			compat.Header.Set("Accept", "application/json, */*")
-			alternate, _, err := c.requestSubscription(compat)
+			alternate, _, err := c.requestSubscription(compat, res.ViaVPN)
 			cancel()
 			if err == nil {
 				if l, err := parseSubscription(alternate.Body); err == nil &&
@@ -196,7 +196,10 @@ func (c *Controller) httpFetch(ctx context.Context, rawURL string) (FetchResult,
 				}
 			}
 			if c.hasBalanceReplacement(rawURL, l.Profiles) {
-				return FetchResult{}, errors.New("панель не вернула конфигурацию балансировщика Xray. Сохранён предыдущий профиль")
+				if err != nil {
+					return FetchResult{}, fmt.Errorf("не удалось загрузить конфигурацию балансировщика Xray: %w", err)
+				}
+				return FetchResult{}, errors.New("в ответе панели нет поддерживаемого балансировщика Xray. Сохранён предыдущий профиль")
 			}
 		}
 	}
@@ -221,10 +224,18 @@ func (c *Controller) hasBalanceReplacement(rawURL string, profiles []hysteria.Pr
 	return false
 }
 
-func (c *Controller) requestSubscription(req *http.Request) (FetchResult, http.Header, error) {
-	resp, err := subClient().Do(req)
+func (c *Controller) requestSubscription(req *http.Request, preferVPN bool) (FetchResult, http.Header, error) {
+	client := subClient()
 	viaVPN := false
-	if failed := err != nil || resp.StatusCode >= 500; failed && req.URL.Scheme == "https" {
+	// When the first request needed the tunnel, a second direct timeout
+	// could consume the entire deadline for the JSON response.
+	if preferVPN && req.URL.Scheme == "https" {
+		if tun := c.mainEndpoint(); tun != nil {
+			client, viaVPN = subTunnelClient(tun), true
+		}
+	}
+	resp, err := client.Do(req)
+	if failed := err != nil || resp.StatusCode >= 500; failed && !viaVPN && req.URL.Scheme == "https" {
 		// A panel the network blocks: once more through the main server's
 		// tunnel, as the rule databases do (https only: the VPN server
 		// must not see the token).

@@ -911,11 +911,8 @@ func (c *Controller) groupStatusLocked(st *Status) groupStatus {
 	for _, id := range set.Profiles() {
 		direct[id] = true
 	}
-	for _, p := range c.proxies {
-		if p.Enabled {
-			direct[c.proxyProfileLocked(p)] = true
-		}
-	}
+	// A dedicated proxy does not make its server a separate rule target.
+	// Report failures of that listener independently of the group's health.
 	for _, gid := range used {
 		g := c.groupLocked(gid)
 		if g == nil {
@@ -952,16 +949,20 @@ func (c *Controller) mainGroupBrief(gs groupStatus, s Session) *GroupBrief {
 // groupsDownStatus turns the state into tunnel-down for every running
 // group that is down and adds its message.
 func (c *Controller) groupsDownStatus(st *Status, gs groupStatus, s Session, msgs *[]string) {
-	if gm := c.groupsDown(gs, s, st.Tunnels); len(gm) > 0 {
+	gm, starting := c.groupsDown(gs, s, st.Tunnels)
+	if len(gm) > 0 {
 		st.State = "tunnel-down"
 		*msgs = append(*msgs, gm...)
+	} else if starting && st.State == "connected" {
+		st.State = "connecting"
 	}
 }
 
 // groupsDown: the running groups none of whose members can carry traffic
 // (each failed, or reconnecting after it worked). A group still starting
 // is not down.
-func (c *Controller) groupsDown(gs groupStatus, s Session, ts []tunnels.Status) []string {
+func (c *Controller) groupsDown(gs groupStatus, s Session, ts []tunnels.Status) ([]string, bool) {
+	starting := false
 	byID := map[string]tunnels.Status{}
 	for _, t := range ts {
 		byID[t.ID] = t
@@ -972,13 +973,18 @@ func (c *Controller) groupsDown(gs groupStatus, s Session, ts []tunnels.Status) 
 		if !ok {
 			continue
 		}
-		isDown := true
+		ready, pending := false, false
 		for _, m := range ms {
 			if t, ok := byID[m]; ok && !down(t) {
-				isDown = false
+				if t.State == "connected" {
+					ready = true
+					break
+				}
+				pending = true
 			}
 		}
-		if !isDown {
+		if ready || pending {
+			starting = starting || !ready
 			continue
 		}
 		msg := fmt.Sprintf("Группа «%s»: все серверы недоступны", gs.names[gid])
@@ -987,7 +993,7 @@ func (c *Controller) groupsDown(gs groupStatus, s Session, ts []tunnels.Status) 
 		}
 		out = append(out, msg)
 	}
-	return out
+	return out, starting
 }
 
 // explainGroup completes an explanation whose winner is a group: the

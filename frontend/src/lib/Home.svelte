@@ -261,6 +261,8 @@
     return 'bad';
   }
 
+  const ready = $derived(st?.tunnels?.filter((t) => t.state === 'connected') ?? []);
+  const pending = $derived(st?.tunnels?.filter((t) => t.state !== 'connected') ?? []);
   const tunnelText: Record<string, string> = { connected: 'работает', connecting: 'подключается', failed: 'ошибка', stopped: 'остановлен' };
   const since = $derived(st?.since && !st.since.startsWith('0001') ? Date.now() - new Date(st.since).getTime() : 0);
 
@@ -366,11 +368,10 @@
 
   {#if st?.proxiesDown?.length}
     <div class="note warn row">
-      <span class="grow">
-        {st.proxiesDown.length === 1 ? 'Не работает прокси сервера' : `Не работают прокси ${st.proxiesDown.length} серверов`}:
-        {hide(st.proxiesDown.slice(0, 5).join(', '))}{st.proxiesDown.length > 5 ? ` и ещё ${st.proxiesDown.length - 5}` : ''}. Серверы недоступны; правила
-        и остальные прокси работают.
-      </span>
+      <details class="grow">
+        <summary>Серверы с недоступными прокси · {st.proxiesDown.length}</summary>
+        <div class="small">{hide(st.proxiesDown.join(', '))}</div>
+      </details>
       {#if ui.expert}<button onclick={() => go('proxies')}>Прокси</button>{/if}
     </div>
   {/if}
@@ -474,9 +475,10 @@
 
     {#if st?.tunnels?.length}
       <section class="card">
-        <h2>Работающие серверы</h2>
-        <div class="tunnels">
-          {#each st.tunnels as t (t.id)}
+        <h2>Серверы · подключено {ready.length} из {st.tunnels.length}</h2>
+        {#snippet rows(list: TunnelStatus[])}
+          <div class="tunnels">
+          {#each list as t (t.id)}
             <div class="tunnel">
               <span class="dot {tunnelTone(t)}"></span>
               <div class="grow">
@@ -487,7 +489,15 @@
               <span class="small muted mono">↑ {fmtBytes(t.sent)} ↓ {fmtBytes(t.recv)}</span>
             </div>
           {/each}
-        </div>
+          </div>
+        {/snippet}
+        {#if pending.length}
+          <details class="pending" open={ready.length === 0 || st.state === 'tunnel-down'}>
+            <summary>Подключаются или недоступны · {pending.length}</summary>
+            {@render rows(pending)}
+          </details>
+        {/if}
+        {@render rows(ready)}
       </section>
     {/if}
 
@@ -566,6 +576,10 @@
   .start .row { margin-top: 8px; }
   code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
 
+  summary { cursor: pointer; }
+  details[open] > summary { margin-bottom: 8px; }
+  .pending { color: var(--warn); margin-bottom: 10px; }
+  .pending .tunnels { color: var(--text); }
   .tunnels { display: grid; gap: 4px; }
   .tunnel { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: var(--radius-sm); }
   .tunnel:hover { background: var(--surface-2); }

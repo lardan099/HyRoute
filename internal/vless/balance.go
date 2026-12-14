@@ -16,6 +16,7 @@ type Balance struct {
 	MaxRTT          time.Duration `json:"maxRTT,omitempty"`
 	Expected        int           `json:"expected,omitempty"`
 	Tolerance       float64       `json:"tolerance,omitempty"`
+	BlockFallback   bool          `json:"blockFallback,omitempty"`
 	BlockBitTorrent bool          `json:"blockBitTorrent,omitempty"`
 }
 
@@ -106,8 +107,10 @@ func BalanceConfig(b Balance, ips []netip.Addr, r Run) ([]byte, error) {
 		outbounds = append(outbounds, via)
 	}
 	var rules []any
-	if b.BlockBitTorrent {
+	if b.BlockBitTorrent || b.BlockFallback {
 		outbounds = append(outbounds, map[string]any{"tag": "block", "protocol": "blackhole"})
+	}
+	if b.BlockBitTorrent {
 		rules = append(rules, map[string]any{"type": "field", "protocol": []string{"bittorrent"}, "outboundTag": "block"})
 	}
 	rules = append(rules, map[string]any{"type": "field", "network": "tcp,udp", "balancerTag": "balance"})
@@ -116,12 +119,16 @@ func BalanceConfig(b Balance, ips []netip.Addr, r Run) ([]byte, error) {
 		strategy["maxRTT"] = b.MaxRTT.String()
 	}
 	cfg["outbounds"] = outbounds
+	balancer := map[string]any{
+		"tag": "balance", "selector": []string{prefix},
+		"strategy": map[string]any{"type": "leastLoad", "settings": strategy},
+	}
+	if b.BlockFallback {
+		balancer["fallbackTag"] = "block"
+	}
 	cfg["routing"] = map[string]any{
-		"rules": rules,
-		"balancers": []any{map[string]any{
-			"tag": "balance", "selector": []string{prefix},
-			"strategy": map[string]any{"type": "leastLoad", "settings": strategy},
-		}},
+		"rules":     rules,
+		"balancers": []any{balancer},
 	}
 	cfg["burstObservatory"] = map[string]any{
 		"subjectSelector": []string{prefix},

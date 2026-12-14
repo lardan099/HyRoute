@@ -45,8 +45,8 @@ func (r *Result) xrayBalancer(name string, raw json.RawMessage, outbounds []json
 		return fail(errors.New("поддерживается один балансировщик Xray"))
 	}
 	br := cfg.Routing.Balancers[0]
-	if br.Tag == "" || br.Strategy.Type != "leastLoad" || br.FallbackTag != "" || len(br.Selector) == 0 || slices.Contains(br.Selector, "") {
-		return fail(errors.New("поддерживается балансировщик leastLoad без fallbackTag"))
+	if br.Tag == "" || br.Strategy.Type != "leastLoad" || len(br.Selector) == 0 || slices.Contains(br.Selector, "") {
+		return fail(errors.New("поддерживается балансировщик leastLoad с непустым selector"))
 	}
 	var blockTag string
 	for i, rule := range cfg.Routing.Rules {
@@ -89,6 +89,13 @@ func (r *Result) xrayBalancer(name string, raw json.RawMessage, outbounds []json
 		if json.Unmarshal(ob, &head) != nil {
 			continue
 		}
+		if br.FallbackTag != "" && head.Tag == br.FallbackTag {
+			// Accept only an unambiguous fail-closed fallback, never freedom.
+			if profile.BlockFallback || head.Protocol != "blackhole" {
+				return fail(errors.New("fallbackTag должен указывать на единственный выход blackhole"))
+			}
+			profile.BlockFallback = true
+		}
 		if blockTag != "" && head.Tag == blockTag && head.Protocol == "blackhole" {
 			profile.BlockBitTorrent = true
 		}
@@ -103,6 +110,9 @@ func (r *Result) xrayBalancer(name string, raw json.RawMessage, outbounds []json
 			return fail(err)
 		}
 		profile.Nodes = append(profile.Nodes, node)
+	}
+	if br.FallbackTag != "" && !profile.BlockFallback {
+		return fail(errors.New("не найден выход blackhole для fallbackTag"))
 	}
 	if blockTag != "" && !profile.BlockBitTorrent {
 		return fail(errors.New("не найден выход blackhole для правила BitTorrent"))

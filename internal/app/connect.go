@@ -316,6 +316,11 @@ func (c *Controller) Status() (st Status) {
 	}
 	gst := c.groupStatusLocked(&st)
 	proxyOnly := c.proxyOnlyLocked()
+	for _, p := range c.proxies {
+		if id := c.proxyProfileLocked(p); p.Enabled && gst.viaGroup[id] {
+			proxyOnly[id] = true
+		}
+	}
 	st.DNS = c.dnsStatusLocked(s) // dns
 	if s != nil {
 		st.Since = c.since
@@ -350,7 +355,7 @@ func (c *Controller) Status() (st Status) {
 	var downMsgs []string
 	for _, t := range st.Tunnels {
 		switch {
-		case gst.viaGroup[t.ID] && down(t):
+		case gst.viaGroup[t.ID] && !proxyOnly[t.ID]:
 			// A group-only member down (failed or reconnecting) changes
 			// nothing: groupsDown judges its group.
 		case proxyOnly[t.ID]:
