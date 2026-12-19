@@ -1350,6 +1350,7 @@ export interface DNSConfig {
   stripECH: boolean;
   byRules: boolean;
   ignoreAddrRules: boolean; // true = «Сверяться с правилами по IP и geoip» off
+  sharedAppDNS: boolean;
   tunnel: DNSUpstream; // preset '' = 'cloudflare'
   direct: DNSUpstream; // preset '' = off
 }

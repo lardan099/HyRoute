@@ -91,6 +91,53 @@ var (
 func a(name string) Question    { return Question{Name: name, Type: dnsmessage.TypeA} }
 func aaaa(name string) Question { return Question{Name: name, Type: dnsmessage.TypeAAAA} }
 
+func TestSharedAppDNS(t *testing.T) {
+	apps := []rules.AppMatch{{Pattern: "chrome.exe"}}
+	off := false
+	set := ruleSet(t, rules.Direct,
+		rules.Rule{Name: "disabled", Enabled: &off, Apps: apps, Action: rules.Tunnel},
+		rules.Rule{Name: "port", Apps: apps, Ports: rules.PortList{"8443"}, Action: rules.Tunnel},
+		rules.Rule{Name: "browser", Apps: apps, Action: rules.Tunnel, Profile: "nl", Fallback: []string{"de"}},
+		rules.Rule{Name: "other", Apps: []rules.AppMatch{{Pattern: "game.exe"}}, Action: rules.Tunnel, Profile: "fi"},
+		rules.Rule{Name: "default", Domains: []string{"direct.example"}, Action: rules.Direct},
+		rules.Rule{Name: "block", Domains: []string{"ads.example"}, Action: rules.Block},
+		rules.Rule{Name: "site", Domains: []string{"site.example"}, Action: rules.Tunnel, Profile: "uk"})
+	env := Env{Rules: set}
+	q := a("random.example")
+	if d := policy(t, Config{ByRules: true}).Classify(q, system, env); d.Kind != Pass {
+		t.Fatalf("legacy mode: %+v", d)
+	}
+	p := policy(t, Config{ByRules: true, SharedAppDNS: true})
+	for _, req := range []Requester{system, {}, {System: true, Proc: firefox.Proc}, chrome} {
+		d := p.Classify(q, req, env)
+		if d.Kind != Resolve || d.Via != ViaTunnel || d.Rule != "browser" || d.Route.Profile != "nl" ||
+			len(d.Route.Fallback) != 1 || d.Route.Fallback[0] != "de" || (d.Cond == rules.CondApp) != (req != chrome) {
+			t.Fatalf("browser or shared: %+v", d)
+		}
+	}
+	if d := p.Classify(q, firefox, env); d.Kind != Pass {
+		t.Fatalf("unrelated app: %+v", d)
+	}
+	if r := set.Evaluate(rules.Subject{Proc: firefox.Proc}, []string{q.Name}); r.Action != rules.Direct {
+		t.Fatalf("unrelated connection: %+v", r)
+	}
+	for _, name := range []string{"direct.example", "printer.lan", "hy.server.example", "time.windows.com"} {
+		if d := p.Classify(a(name), system, env); d.Kind != Pass {
+			t.Fatalf("%s: %+v", name, d)
+		}
+	}
+	if d := p.Classify(a("ads.example"), system, env); d.Kind != Answer || d.Rcode != dnsmessage.RCodeNameError {
+		t.Fatalf("blocked site: %+v", d)
+	}
+	if d := p.Classify(a("site.example"), system, env); d.Route.Profile != "uk" {
+		t.Fatalf("site tunnel: %+v", d)
+	}
+	env.Rules = ruleSet(t, rules.Direct, rules.Rule{Apps: apps, Protocol: "tcp", Action: rules.Tunnel})
+	if d := p.Classify(q, system, env); d.Kind != Pass {
+		t.Fatalf("no unrestricted tunnel: %+v", d)
+	}
+}
+
 func TestClassify(t *testing.T) {
 	byRules := Config{ByRules: true}
 	blockAll := ruleSet(t, rules.Tunnel, rules.Rule{Name: "block all", Domains: []string{"geosite:category-ads-all", ".server.example", ".github.com", "tplinkwifi.net"}, Action: rules.Block})

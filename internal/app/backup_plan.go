@@ -2367,6 +2367,8 @@ func (x *planCtx) planDNS() {
 		to += " (другой адрес)"
 	}
 	add("DNS-сервер для VPN", from, to, "")
+	add("Общий DNS через VPN для правил программ", yesNo(a.SharedAppDNS), yesNo(b.SharedAppDNS),
+		weak(a.ByRules && a.SharedAppDNS, b.ByRules && b.SharedAppDNS, "Общие DNS-запросы без правила для сайта могут снова уходить напрямую"))
 	add("Сверяться с правилами по IP и geoip", yesNo(!a.IgnoreAddrRules), yesNo(!b.IgnoreAddrRules), "")
 	from, to = upstream(a.Direct, false), upstream(b.Direct, false)
 	if from == to && !sameCustom(b.Direct, a.Direct) {

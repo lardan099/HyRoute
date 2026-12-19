@@ -24,6 +24,9 @@ type Config struct {
 	// StripECH is effective only with BlockBrowserDoH.
 	StripECH bool `json:"stripECH"`
 	ByRules  bool `json:"byRules"`
+	// SharedAppDNS uses an application-only tunnel for otherwise unmatched
+	// queries from the system resolver or a socket with an unknown owner.
+	SharedAppDNS bool `json:"sharedAppDNS"`
 	// IgnoreAddrRules: address rules do not count for names (the option
 	// «Сверяться с правилами по IP и geoip» turned off); false = the
 	// default, on.

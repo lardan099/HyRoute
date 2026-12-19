@@ -203,6 +203,16 @@
           {/if}
           <p class="muted small">Запрос уходит через VPN к этому серверу (у своего сервера — по протоколу из адреса). Если VPN недоступен, имя не разрешается: напрямую запрос не уходит.</p>
           <label class="check">
+            <input type="checkbox" checked={cfg.sharedAppDNS} disabled={off}
+              onchange={(e) => settle(e, (el) => save({ sharedAppDNS: el.checked }), () => cfg?.sharedAppDNS ?? false)} />
+            Общий DNS через VPN для правил программ
+          </label>
+          <p class="muted small">
+            Если через VPN идёт только браузер, Windows может запрашивать имена от его лица. Когда программа неизвестна
+            и «Всё остальное» идёт напрямую, для DNS используется первое правило VPN только с программой, без сайтов, портов и протокола.
+            Это затронет общие DNS-запросы всех программ. Правила для сайтов сохраняют приоритет. Маршруты соединений не меняются.
+          </p>
+          <label class="check">
             <input type="checkbox" checked={!cfg.ignoreAddrRules} disabled={off}
               onchange={(e) => settle(e, (el) => save({ ignoreAddrRules: !el.checked }), () => !(cfg?.ignoreAddrRules ?? false))} />
             Сверяться с правилами по IP и geoip

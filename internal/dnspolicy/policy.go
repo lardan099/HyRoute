@@ -220,8 +220,14 @@ func (p *Policy) Classify(q Question, req Requester, env Env) Decision {
 		if set == nil {
 			set = &rules.Set{}
 		}
-		nr := set.EvaluateName(rules.Subject{Proc: procFor(req)}, name, rules.SrcQuery)
+		proc := procFor(req)
+		nr := set.EvaluateName(rules.Subject{Proc: proc}, name, rules.SrcQuery)
 		route, pos, cond = byRules(nr)
+		if p.Cfg.SharedAppDNS && proc == nil && route.Action == rules.Direct {
+			if app, ok := set.SharedDNSFallback(pos); ok {
+				route, pos, cond = app.Result, app.Pos, app.Cond
+			}
+		}
 		if route.Action != rules.Direct && !p.Cfg.IgnoreAddrRules {
 			for _, a := range nr.Alt {
 				if a.Cond&rules.CondAddr != 0 && !a.AddrLocal && a.Action == rules.Direct && a.Pos < pos {

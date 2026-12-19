@@ -83,6 +83,21 @@ func (s *Set) EvaluateName(sub Subject, domain string, src DomainSource) NameRes
 	return out
 }
 
+// SharedDNSFallback finds the first unrestricted application tunnel for
+// a shared DNS lookup. Only replace the default route, never an explicit
+// site decision. Check the position because users can name a rule "default".
+func (s *Set) SharedDNSFallback(pos int) (NameAlt, bool) {
+	if pos == len(s.rules) {
+		for i := range s.rules {
+			r := &s.rules[i]
+			if r.action == Tunnel && r.hasApp() && !r.hasDest() && r.proto == 0 && len(r.ports) == 0 {
+				return NameAlt{Result: s.result(r), Pos: i, Cond: CondApp}, true
+			}
+		}
+	}
+	return NameAlt{}, false
+}
+
 // cgnat is the shared address space (RFC 6598), local like RFC 1918.
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 

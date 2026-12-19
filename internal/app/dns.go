@@ -444,7 +444,7 @@ func (c *Controller) SaveDNS(cfg dnspolicy.Config) error {
 		c.flushDNSAsync("dns settings")
 	}
 	c.Log.Info("DNS settings saved", "byRules", cfg.ByRules, "tunnel", cfg.Tunnel.LogName(true), "direct", cfg.Direct.LogName(false),
-		"blockBrowserDoH", cfg.BlockBrowserDoH, "stripECH", cfg.StripECH, "addrRules", !cfg.IgnoreAddrRules)
+		"blockBrowserDoH", cfg.BlockBrowserDoH, "stripECH", cfg.StripECH, "addrRules", !cfg.IgnoreAddrRules, "sharedAppDNS", cfg.SharedAppDNS)
 	c.changed()
 	if err != nil {
 		return fmt.Errorf("настройки DNS сохранены, но не применены: %v", err)
@@ -692,6 +692,9 @@ func (c *Controller) dnsDiagLines(stats *session.Stats) []string {
 	}
 	l := fmt.Sprintf("   DNS: byRules=%s tunnel=%s direct=%s blockBrowserDoH=%s stripECH=%s addrRules=%s", onOff(cfg.ByRules),
 		cfg.Tunnel.LogName(true), cfg.Direct.LogName(false), onOff(cfg.BlockBrowserDoH), onOff(cfg.StripECH), onOff(!cfg.IgnoreAddrRules))
+	if cfg.SharedAppDNS {
+		l += " sharedAppDNS=on"
+	}
 	if broken != nil {
 		l += " loadError=" + broken.Error()
 	}

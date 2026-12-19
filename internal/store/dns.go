@@ -26,6 +26,7 @@ type storedDNS struct {
 	BlockBrowserDoH bool           `json:"blockBrowserDoH,omitempty"`
 	StripECH        bool           `json:"stripECH,omitempty"`
 	ByRules         bool           `json:"byRules,omitempty"`
+	SharedAppDNS    bool           `json:"sharedAppDNS,omitempty"`
 	IgnoreAddrRules bool           `json:"ignoreAddrRules,omitempty"`
 	Tunnel          storedUpstream `json:"tunnel,omitzero"`
 	Direct          storedUpstream `json:"direct,omitzero"`
@@ -52,7 +53,7 @@ func (s *Store) LoadDNS() (dnspolicy.Config, error) {
 	if err := json.Unmarshal(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), &st); err != nil {
 		return dnspolicy.Config{}, fmt.Errorf("dns.json: %w", err)
 	}
-	c := dnspolicy.Config{BlockBrowserDoH: st.BlockBrowserDoH, StripECH: st.StripECH, ByRules: st.ByRules, IgnoreAddrRules: st.IgnoreAddrRules}
+	c := dnspolicy.Config{BlockBrowserDoH: st.BlockBrowserDoH, StripECH: st.StripECH, ByRules: st.ByRules, SharedAppDNS: st.SharedAppDNS, IgnoreAddrRules: st.IgnoreAddrRules}
 	for _, u := range []struct {
 		in  storedUpstream
 		out *dnspolicy.Upstream
@@ -82,7 +83,7 @@ func (s *Store) SaveDNS(c dnspolicy.Config) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
-	st := storedDNS{BlockBrowserDoH: c.BlockBrowserDoH, StripECH: c.StripECH, ByRules: c.ByRules, IgnoreAddrRules: c.IgnoreAddrRules}
+	st := storedDNS{BlockBrowserDoH: c.BlockBrowserDoH, StripECH: c.StripECH, ByRules: c.ByRules, SharedAppDNS: c.SharedAppDNS, IgnoreAddrRules: c.IgnoreAddrRules}
 	for _, u := range []struct {
 		in  dnspolicy.Upstream
 		out *storedUpstream

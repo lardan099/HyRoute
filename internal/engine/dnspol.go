@@ -200,6 +200,11 @@ func (c *Core) requester(pid uint32, known bool, proc *procinfo.Info) dnspolicy.
 func (c *Core) classify(pol *dnspolicy.Policy, dest dnsDest, q dnsproxy.Query, req dnspolicy.Requester) dnspolicy.Decision {
 	d := pol.Classify(dnspolicy.Question{Name: q.Name, Type: q.Type}, req, c.dnsEnv())
 	if dest == dnsSecondary {
+		// In shared DNS mode a negative answer (including AAAA NODATA)
+		// must not disclose a tunnel name to another adapter's resolver.
+		if pol.Cfg.SharedAppDNS && d.Kind == dnspolicy.Resolve && d.Via == dnspolicy.ViaTunnel {
+			return d
+		}
 		d = dnspolicy.ForSecondary(d)
 	}
 	return d

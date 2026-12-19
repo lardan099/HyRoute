@@ -21,7 +21,7 @@ func TestDNSRoundTrip(t *testing.T) {
 		t.Fatal("LoadDNS created the file")
 	}
 	const secret = "https://dns.nextdns.io/abc123secret"
-	want := dnspolicy.Config{BlockBrowserDoH: true, StripECH: true, ByRules: true, IgnoreAddrRules: true,
+	want := dnspolicy.Config{BlockBrowserDoH: true, StripECH: true, ByRules: true, SharedAppDNS: true, IgnoreAddrRules: true,
 		Tunnel: dnspolicy.Upstream{Preset: "google", URL: "dropped"}, Direct: dnspolicy.Upstream{Preset: dnspolicy.Custom, URL: secret}}
 	if err := s.SaveDNS(want); err != nil {
 		t.Fatal(err)

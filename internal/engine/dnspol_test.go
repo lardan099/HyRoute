@@ -241,6 +241,44 @@ func TestDNSOffUnchanged(t *testing.T) {
 	}
 }
 
+func TestSharedAppDNSPackets(t *testing.T) {
+	cfg := rules.Config{DefaultAction: rules.Direct, Rules: []rules.Rule{
+		{Name: "browser", Apps: []rules.AppMatch{{Pattern: "chrome.exe"}}, Action: rules.Tunnel},
+	}}
+	r := newDNSRig(t, cfg, byRules, Options{})
+	q := polQuery(t, "random.example.", dnsmessage.TypeA, 0)
+	r.ask(cli, router, dnscach, q)
+	r.passed(t, router)
+	r.setPolicy(t, dnspolicy.Config{ByRules: true, SharedAppDNS: true})
+	r.ask(cli, router, dnscach, q)
+	if m := r.answer(t, cli, router); len(m.Answers) != 1 || lastDNSRow(t, r.c).Rule != "browser" {
+		t.Fatalf("shared UDP: %+v", m)
+	}
+	r.none(t)
+	s := r.serveTCP(t, dnsEntry(dnscach, r.c.Procs.Get(dnscach), google, dnsMain))
+	if m, err := s.ask(t, q); err != nil || len(m.Answers) != 1 || len(s.passRoutes()) != 0 {
+		t.Fatalf("shared TCP: %+v %v", m, err)
+	}
+	r.res.set(func(_ dnspolicy.Via, _ string, q dnsproxy.Query) ([]byte, error) {
+		return upAnswer(q, dnsmessage.RCodeSuccess), nil
+	})
+	const secondary = "10.8.0.1:53"
+	r.ask(cli, secondary, dnscach, polQuery(t, "random.example.", dnsmessage.TypeAAAA, 0))
+	if m := r.answer(t, cli, secondary); len(m.Answers) != 0 || m.Header.RCode != dnsmessage.RCodeSuccess {
+		t.Fatalf("secondary NODATA: %+v", m)
+	}
+	r.none(t)
+	r.tun.up.Store(false)
+	r.ask(cli, router, dnscach, q)
+	if m := r.answer(t, cli, router); m.Header.RCode != dnsmessage.RCodeServerFailure {
+		t.Fatalf("tunnel down: %+v", m)
+	}
+	r.none(t)
+	if m, err := s.ask(t, q); err != nil || m.Header.RCode != dnsmessage.RCodeServerFailure || len(s.passRoutes()) != 0 {
+		t.Fatalf("TCP tunnel down: %+v %v", m, err)
+	}
+}
+
 func TestDNSUDPTunnel(t *testing.T) {
 	r := newDNSRig(t, tunnelAll, byRules, Options{})
 	for i, dst := range []string{google, router} {
