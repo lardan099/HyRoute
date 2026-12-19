@@ -180,6 +180,8 @@
   const updateMode = $derived(prefs.updateCheck || (updates?.dev ? 'manual' : 'auto'));
 
   // dns: Home's «Настройки DNS» asks to be shown a card (ui.scrollTo).
+  // Keep the card mounted in simple mode after the scroll request clears.
+  const openedDNS = ui.scrollTo === 'dns';
   $effect(() => {
     const id = ui.scrollTo;
     if (!id) return;
@@ -443,7 +445,7 @@
     </section>
   {/if}
 
-  {#if ui.expert}<DNSSettings />{/if}
+  {#if ui.expert || openedDNS}<DNSSettings />{/if}
 
   <!-- Both modes: templates, the rules step by step and the rule editor
        send here to change the database, and its update errors show here. -->

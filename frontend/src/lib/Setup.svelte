@@ -23,6 +23,7 @@
   import Icon from './Icon.svelte';
   import TargetOptions from './TargetOptions.svelte';
   import RouteWizard from './RouteWizard.svelte';
+  import SharedDNSNotice from './SharedDNSNotice.svelte';
 
   let { onclose, go }: { onclose: () => void; go: (page: string) => void } = $props();
 
@@ -525,6 +526,7 @@
     {:else if step === 'launch'}
       <h1>Запуск и защита</h1>
       <p class="lead">Последние настройки. Если не уверены — оставьте как есть.</p>
+      <SharedDNSNotice />
       <div class="opts">
         {#if ui.mac}
           <!-- macos: the service always starts with the Mac -->

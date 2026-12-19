@@ -10,6 +10,60 @@ import (
 	"github.com/lardan099/hyroute/internal/dnspolicy"
 )
 
+func TestOpenClientDNSDefaults(t *testing.T) {
+	open := func(dir string) *Store {
+		t.Helper()
+		s, err := OpenClient(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	check := func(dir string, want dnspolicy.Config) {
+		t.Helper()
+		if got, err := open(dir).LoadDNS(); err != nil || got != want {
+			t.Fatalf("got %+v (%v), want %+v", got, err, want)
+		}
+	}
+	defaults := dnspolicy.Config{ByRules: true, SharedAppDNS: true}
+	for _, dir := range []string{t.TempDir(), filepath.Join(t.TempDir(), "new")} {
+		check(dir, defaults)
+		check(dir, defaults)
+		if err := open(dir).SaveDNS(dnspolicy.Config{}); err != nil {
+			t.Fatal(err)
+		}
+		check(dir, dnspolicy.Config{})
+	}
+	for _, old := range []string{"profiles.json", "prefs.json", "settings.json", "logs", "run"} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, old)
+		var err error
+		if strings.HasSuffix(old, ".json") {
+			err = os.WriteFile(path, []byte("{}"), 0o600)
+		} else {
+			err = os.Mkdir(path, 0o700)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(dir, dnspolicy.Config{})
+		if _, err := os.Stat(filepath.Join(dir, dnsFile)); !os.IsNotExist(err) {
+			t.Fatalf("created DNS settings on upgrade with %s: %v", old, err)
+		}
+	}
+	for _, raw := range []string{"{}", `{"byRules":true,"tunnel":{"preset":"quad9"}}`, "{"} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, dnsFile)
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		open(dir)
+		if got, err := os.ReadFile(path); err != nil || string(got) != raw {
+			t.Fatalf("changed existing dns.json: %q, %v", got, err)
+		}
+	}
+}
+
 func TestDNSRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s := &Store{Dir: dir}

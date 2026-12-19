@@ -50,7 +50,7 @@ func runDaemon(verbose, stub bool) {
 	if err != nil {
 		fatal(err)
 	}
-	st, err := store.Open(dataDir)
+	st, err := store.OpenClient(dataDir)
 	if err != nil {
 		fatal(err)
 	}

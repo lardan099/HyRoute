@@ -19,6 +19,8 @@ import (
 
 // Config is the DNS policy the user chose (dns.json, in memory). Every
 // option is off by default.
+// That zero value is retained for old installations without dns.json.
+// OpenClient writes the initial policy for new installations.
 type Config struct {
 	BlockBrowserDoH bool `json:"blockBrowserDoH"`
 	// StripECH is effective only with BlockBrowserDoH.

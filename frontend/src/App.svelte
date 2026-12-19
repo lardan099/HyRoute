@@ -19,6 +19,7 @@
   import UpdateDialog from './lib/UpdateDialog.svelte';
   import Toasts from './lib/Toasts.svelte';
   import Setup from './lib/Setup.svelte';
+  import SharedDNSNotice from './lib/SharedDNSNotice.svelte';
   import Networks from './lib/Networks.svelte'; // netmodes
   import { netText } from './state.svelte'; // netmodes
   import { toast } from './toast.svelte'; // netmodes
@@ -345,6 +346,7 @@
     <div class="page">
       {#key ui.reloadKey}
       {#if page === 'home'}
+        {#if !setup}<SharedDNSNotice {go} />{/if}
         <Home {go} onsetup={() => (setup = true)} />
       {:else if page === 'rules'}
         <Rules />

@@ -15,7 +15,30 @@ import (
 // only when the user saves that card: a user who never did has no such
 // file, and every option is off. A custom server's URL may carry an
 // account ID: it is sealed like the subscription URLs.
+// The above describes older installations. OpenClient seeds a new data
+// directory before any of the usual runtime files are created.
 const dnsFile = "dns.json"
+
+// OpenClient initializes DNS once, before Open creates subdirectories.
+// An older installation can have no dns.json even after years of use.
+// Any existing data therefore preserves the legacy LoadDNS behavior.
+func OpenClient(dir string) (*Store, error) {
+	if err := Guard(dir); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	// On Windows Guard itself may have created the directory lock.
+	if len(entries) == 0 || len(entries) == 1 && entries[0].Name() == ".hyroute-lock" {
+		s := &Store{Dir: dir}
+		if err := s.SaveDNS(dnspolicy.Config{ByRules: true, SharedAppDNS: true}); err != nil {
+			return nil, fmt.Errorf("dns.json: %w", err)
+		}
+	}
+	return Open(dir)
+}
 
 // maxDNSFile bounds dns.json (a few custom URLs of at most 2 KB).
 const maxDNSFile = 64 << 10

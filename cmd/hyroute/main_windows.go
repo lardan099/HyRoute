@@ -131,11 +131,11 @@ func main() {
 	if err != nil {
 		fatalBox(err)
 	}
-	crashLog(dataDir)
-	st, err := store.Open(dataDir)
+	st, err := store.OpenClient(dataDir)
 	if err != nil {
 		fatalBox(err)
 	}
+	crashLog(dataDir)
 	// hysteria.exe, xray.exe and WinDivert run from a verified copy in a folder only
 	// administrators can write, never from the program folder itself.
 	// A file the program folder lacks is downloaded from the URL pinned in
