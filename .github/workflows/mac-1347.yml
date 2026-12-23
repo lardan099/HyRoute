@@ -1,0 +1,51 @@
+name: Universal Mac build v1.3.47
+on:
+  push:
+    branches: ['codex/macos-intel-v1.3.47']
+permissions:
+  contents: read
+  actions: read
+env:
+  TAG: v1.3.47
+jobs:
+  macos:
+    runs-on: macos-15-intel
+    env:
+      HYROUTE_VERSION: v1.3.47
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          ref: 3c91d1f904edaa6c38dd87cc2f64605bf29b073a
+      - name: Verify the tested release commit and its tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          test "$sha" = 3c91d1f904edaa6c38dd87cc2f64605bf29b073a
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$sha"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51458777812" --jq '[.head_sha, .head_branch, .conclusion] | join(" ")')" = "$sha main success"
+          test -f "docs/release-notes/$TAG.txt"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - name: UI from the sources
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Build
+        run: scripts/build-macos.sh "$TAG"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos
+          path: |
+            dist/HyRoute-*-macos-universal.zip
+            dist/SHA256SUMS-macos
+          if-no-files-found: error
+          retention-days: 7
