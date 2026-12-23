@@ -4,22 +4,25 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/lardan099/hyroute/internal/store"
 )
 
 // fileUser is the account of the window that picked a file in its dialog
 // (LOCAL_PEERCRED of its connection). The service runs as root and the
-// path is the window's answer: the file is written and read with that
-// account's rights, by a shell of its own, never by root (only a root
-// window gets root's).
+// path is the window's answer: the file is written with that account's
+// rights, by a shell of its own, never by root (only a root window gets
+// root's). Backup reads now stay inside the window that got file access.
 type fileUser struct {
 	ok     bool
 	uid    uint32
@@ -42,9 +45,6 @@ func (u fileUser) command(name string, args ...string) *exec.Cmd {
 // writeScript writes stdin beside $1 and renames it over $1: a link in
 // the file's place is replaced, not followed.
 const writeScript = `umask 077 && t="$1.hyroute-$$" && cat > "$t" && mv -f -- "$t" "$1" || { rm -f -- "$t"; exit 1; }`
-
-// readScript prints $1 when it is a regular file.
-const readScript = `[ -f "$1" ] || { echo "не обычный файл" >&2; exit 1; }; exec cat -- "$1"`
 
 func (u fileUser) check(path string) (string, error) {
 	if !u.ok || len(u.groups) == 0 {
@@ -74,38 +74,18 @@ func (g *GUI) writeUserFile(u fileUser, path string, b []byte) error {
 	return nil
 }
 
-// readUserFile reads at most max bytes of path, a regular file u picked.
-func (g *GUI) readUserFile(u fileUser, path string, max int64) ([]byte, error) {
-	path, err := u.check(path)
-	if err != nil {
-		return nil, err
+// openBackupFile replaces the service's readUserFile and readScript (which
+// printed $1 when it was a regular file, with the read bounded to max bytes).
+// A child of the daemon lacks the window's macOS permission for Downloads,
+// even with the same uid. Keep all parts on the peer that showed the dialog.
+func (g *GUI) openBackupFile(o runtime.OpenDialogOptions) (string, []byte, error) {
+	p := g.win.current()
+	if p == nil {
+		return "", nil, errNoWindow
 	}
-	if u.uid == 0 {
-		return store.ReadUserFile(path, max)
-	}
-	cmd := u.command("/bin/sh", "-c", readScript, "sh", path)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	b, rerr := io.ReadAll(io.LimitReader(out, max+1))
-	if int64(len(b)) > max {
-		cmd.Process.Kill()
-		cmd.Wait()
-		return nil, store.ErrUserFileTooLarge
-	}
-	if err := cmd.Wait(); err != nil {
-		return nil, fmt.Errorf("файл «%s» не прочитан: %s", path, firstLine(stderr.Bytes(), err))
-	}
-	if rerr != nil {
-		return nil, rerr
-	}
-	return b, nil
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	return receiveBackup(ctx, p, o)
 }
 
 func firstLine(out []byte, err error) string {

@@ -99,7 +99,12 @@
       <ol class="steps small">
         <li>Нажмите свой браузер ниже: откроется страница расширений и папка с расширением, а путь к ней скопируется.</li>
         <li>Включите «Режим разработчика» — переключатель вверху страницы расширений.</li>
-        <li>Перетащите папку <b>browser-extension</b> на страницу. Или «Загрузить распакованное расширение» → вставьте путь ({ui.mac ? '⌘V' : 'Ctrl+V'}) → «Выбор папки».</li>
+        {#if ui.mac}
+          <li>Перетащите выделенную в Finder папку <b>browser-extension</b> на страницу расширений.
+            Или нажмите «Загрузить распакованное расширение», затем ⇧⌘G, вставьте путь (⌘V), нажмите Return и выберите папку.</li>
+        {:else}
+          <li>Перетащите папку <b>browser-extension</b> на страницу. Или «Загрузить распакованное расширение» → вставьте путь (Ctrl+V) → «Выбор папки».</li>
+        {/if}
         <li>Закрепите значок HyRoute: значок пазла справа от адресной строки → булавка.</li>
       </ol>
       {#if view.browsers.length}
@@ -114,8 +119,13 @@
       {:else}
         <p class="muted small">Браузеры на Chromium не найдены. Откройте страницу расширений вручную (chrome://extensions) и загрузите папку ниже.</p>
       {/if}
-      <div class="row">
+      <div class="row wrap">
         <code class="grow path">{hidePath(view.dir)}</code>
+        {#if ui.mac}
+          <button disabled={busy} onclick={() => run(() => api.OpenBrowserExtensions('finder'), 'Папка открыта в Finder.')}>
+            <Icon name="folder" size={15} /> Открыть в Finder
+          </button>
+        {/if}
         <button onclick={copyDir} disabled={busy}><Icon name="copy" size={15} /> Копировать</button>
       </div>
       <p class="muted small">

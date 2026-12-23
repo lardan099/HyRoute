@@ -70,24 +70,20 @@ func (g *GUI) ExportBackup(o app.BackupExportOptions) (BackupSaved, error) {
 // OpenBackup asks for a file and opens it (HyRoute 1.2.0's .hyroute files
 // too); a cancelled dialog is Token "".
 func (g *GUI) OpenBackup() (app.BackupOpened, error) {
-	path, err := g.win.openFile(runtime.OpenDialogOptions{
+	name, b, err := g.openBackupFile(runtime.OpenDialogOptions{
 		Title: "Выберите резервную копию HyRoute",
 		Filters: []runtime.FileFilter{
 			{DisplayName: "Резервная копия HyRoute (*.hyroute-backup, *.hyroute)", Pattern: "*" + backup.Ext + ";*" + backup.LegacyExt},
 			{DisplayName: "Все файлы (*.*)", Pattern: "*.*"},
 		},
 	})
-	if err != nil || path == "" {
-		return app.BackupOpened{}, err
-	}
-	b, err := g.readUserFile(g.win.dialogUser(path), path, backup.MaxFile)
 	if errors.Is(err, store.ErrUserFileTooLarge) {
 		err = backup.ErrTooLarge
 	}
-	if err != nil {
+	if err != nil || name == "" {
 		return app.BackupOpened{}, err
 	}
-	return g.ctl.OpenBackup(filepath.Base(path), b)
+	return g.ctl.OpenBackup(filepath.Base(name), b)
 }
 
 func (g *GUI) UnlockBackup(token, password string) (app.BackupPreview, error) {

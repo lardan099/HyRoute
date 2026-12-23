@@ -4,7 +4,9 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -56,7 +58,7 @@ var browserKinds = []browserKind{
 
 const browserBase = "/Library/Application Support/HyRoute"
 
-func (g *GUI) browserDir() string { return filepath.Join(browserBase, browser.DirName) }
+func browserExtensionDir() string { return filepath.Join(browserBase, browser.DirName) }
 func (g *GUI) hostExe() string    { return filepath.Join(g.binDir, "hyroutectl") }
 
 func hostManifest(dir string) string { return filepath.Join(dir, ctl.BrowserHost+".json") }
@@ -67,7 +69,7 @@ func manifestPoints(path, exe string) bool {
 }
 
 func (g *GUI) BrowserExtInfo() BrowserExtView {
-	v := BrowserExtView{On: g.ctl.BrowserOn(), Dir: g.browserDir(), Browsers: []BrowserApp{}}
+	v := BrowserExtView{On: g.ctl.BrowserOn(), Dir: browserExtensionDir(), Browsers: []BrowserApp{}}
 	v.Version = browser.DiskVersion(v.Dir)
 	v.Host = fileExists(g.hostExe())
 	if t := g.ctl.BrowserSeen(); !t.IsZero() {
@@ -113,7 +115,15 @@ func (g *GUI) writeBrowserExt(link bool) error {
 	if err := os.MkdirAll(browserBase, 0o755); err != nil {
 		return err
 	}
-	if err := browser.Write(g.browserDir()); err != nil {
+	if fi, err := os.Lstat(browserBase); err != nil {
+		return err
+	} else if !fi.IsDir() {
+		return fmt.Errorf("ожидалась папка «%s»", browserBase)
+	}
+	if err := os.Chmod(browserBase, 0o755); err != nil {
+		return err
+	}
+	if err := browser.Write(browserExtensionDir()); err != nil {
 		return errors.New("не удалось записать расширение: " + err.Error())
 	}
 	var errs []error
@@ -143,7 +153,7 @@ func (g *GUI) writeBrowserExt(link bool) error {
 }
 
 func (g *GUI) syncBrowserExt() {
-	if !g.ctl.BrowserOn() || browser.DiskVersion(g.browserDir()) == "" {
+	if !g.ctl.BrowserOn() || browser.DiskVersion(browserExtensionDir()) == "" {
 		return
 	}
 	if err := g.writeBrowserExt(false); err != nil {
@@ -176,24 +186,48 @@ func (g *GUI) RemoveBrowserExt() (BrowserExtView, error) {
 			}
 		}
 	}
-	if err := os.RemoveAll(g.browserDir()); err != nil {
+	if err := os.RemoveAll(browserExtensionDir()); err != nil {
 		errs = append(errs, err)
 	}
 	return g.BrowserExtInfo(), errors.Join(errs...)
+}
+
+// showBrowserFolder runs in the user's window. The daemon can read files
+// that Finder and the browser cannot, so check the installation here.
+func showBrowserFolder(reveal bool) error {
+	dir := browserExtensionDir()
+	if _, err := os.ReadDir(dir); err != nil {
+		return fmt.Errorf("не удалось открыть папку расширения «%s». Нажмите «Установить заново». %w", dir, err)
+	}
+	if browser.DiskVersion(dir) == "" {
+		return errors.New("не удалось прочитать manifest.json расширения. Нажмите «Установить заново»")
+	}
+	args := []string{dir}
+	if reveal {
+		args = []string{"-R", dir}
+	}
+	if out, err := exec.Command("/usr/bin/open", args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("Finder не открыл «%s». %s", dir, firstLine(out, err))
+	}
+	return nil
 }
 
 // OpenBrowserExtensions has the window (the user's session) open the
 // browser's extensions page and show the extension's folder in Finder;
 // the folder's path goes to the clipboard.
 func (g *GUI) OpenBrowserExtensions(id string) error {
+	if id == "finder" {
+		_, err := g.win.call("open.extension")
+		return err
+	}
 	for _, k := range browserKinds {
 		if k.id != id {
 			continue
 		}
-		g.CopyText(g.browserDir())
-		g.win.call("reveal", g.browserDir())
-		_, err := g.win.call("open.browser", k.app, k.page)
-		return err
+		copyErr := g.CopyText(browserExtensionDir())
+		_, browserErr := g.win.call("open.browser", k.app, k.page)
+		_, finderErr := g.win.call("reveal")
+		return errors.Join(copyErr, finderErr, browserErr)
 	}
 	return errors.New("неизвестный браузер")
 }

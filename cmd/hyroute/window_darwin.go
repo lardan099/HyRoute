@@ -35,6 +35,7 @@ type Bridge struct {
 	ctx     atomic.Pointer[context.Context]
 	unsaved atomic.Int32
 	closing atomic.Bool
+	backup  backupTransfer
 }
 
 func (b *Bridge) Call(method string, args []json.RawMessage) (json.RawMessage, error) {
@@ -319,22 +320,17 @@ func (b *Bridge) answer(method string, args []json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return runtime.OpenFileDialog(ctx, o)
+	case "dialog.openBackup", "dialog.backupNext":
+		return b.backup.answer(ctx, method, args, runtime.OpenFileDialog)
 	case "dialog.save":
 		var o runtime.SaveDialogOptions
 		if err := arg(0, &o); err != nil {
 			return nil, err
 		}
 		return runtime.SaveFileDialog(ctx, o)
-	case "reveal":
+	case "reveal", "open.extension":
 		// The browser extension's folder, in Finder.
-		var p string
-		if err := arg(0, &p); err != nil {
-			return nil, err
-		}
-		if !strings.HasPrefix(p, "/Library/Application Support/HyRoute/") {
-			return nil, errors.New("показываются только папки HyRoute")
-		}
-		return nil, exec.Command("/usr/bin/open", "-R", p).Run()
+		return nil, showBrowserFolder(method == "reveal")
 	case "open.browser":
 		var app, page string
 		if err := arg(0, &app); err != nil {

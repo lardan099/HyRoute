@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/lardan099/hyroute/internal/ctl"
@@ -86,7 +87,22 @@ func Write(dir string) error {
 		target := filepath.Join(dir, filepath.FromSlash(rel))
 		keep[filepath.Clean(target)] = true
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
+			if runtime.GOOS == "darwin" {
+				// The daemon installs for all users. MkdirAll leaves existing
+				// modes unchanged and launchd's umask can narrow new ones.
+				fi, err := os.Lstat(target)
+				if err != nil {
+					return err
+				}
+				if !fi.IsDir() {
+					return &os.PathError{Op: "mkdir", Path: target, Err: fs.ErrInvalid}
+				}
+				return os.Chmod(target, 0o755)
+			}
+			return nil
 		}
 		b, err := files.ReadFile(p)
 		if err != nil {
@@ -111,6 +127,26 @@ func Write(dir string) error {
 
 // writeFile replaces path through a temporary file next to it.
 func writeFile(path string, b []byte) error {
+	if runtime.GOOS == "darwin" {
+		// Make only our newly created public asset or host manifest readable.
+		// Never chmod an existing file or follow a pre-existing .tmp link.
+		f, err := os.CreateTemp(filepath.Dir(path), ".hyroute-*")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(f.Name())
+		_, err = f.Write(b)
+		if err == nil {
+			err = f.Chmod(0o644)
+		}
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err
+		}
+		return os.Rename(f.Name(), path)
+	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
 		return err

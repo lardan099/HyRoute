@@ -82,6 +82,8 @@ var dohAddrs = func() []netip.Prefix {
 // browsers are the exe names of browsers (helper processes carry the same
 // name).
 var browsers = map[string]bool{
+	// On macOS Chrome's network service has its own executable name.
+	"google chrome": true, "google chrome helper": true,
 	"chrome.exe": true, "msedge.exe": true, "firefox.exe": true, "browser.exe": true, // Yandex
 	"brave.exe": true, "opera.exe": true, "vivaldi.exe": true, "chromium.exe": true, "thorium.exe": true,
 	"librewolf.exe": true, "waterfox.exe": true, "floorp.exe": true, "zen.exe": true, "arc.exe": true,

@@ -515,10 +515,7 @@ func (c *Controller) BrowserAdd(e BrowserEdit) (BrowserResult, error) {
 					break
 				}
 			}
-			if mine >= 0 && slices.Contains(cfg.Rules[mine].Domains, p) {
-				res.Same++
-				continue
-			}
+			same := mine >= 0 && slices.Contains(cfg.Rules[mine].Domains, p)
 			moved := false
 			for i := range cfg.Rules {
 				r := &cfg.Rules[i]
@@ -537,6 +534,16 @@ func (c *Controller) BrowserAdd(e BrowserEdit) (BrowserResult, error) {
 				if len(r.Domains) != n {
 					moved, changed = true, true
 				}
+			}
+			// A repeated whole-site choice also supersedes any exact
+			// exceptions the extension added after the original choice.
+			if same {
+				if moved {
+					res.Moved++
+				} else {
+					res.Same++
+				}
+				continue
 			}
 			if mine < 0 {
 				at := 0
@@ -562,24 +569,39 @@ func (c *Controller) BrowserAdd(e BrowserEdit) (BrowserResult, error) {
 			}
 		}
 		cfg.Rules = dropEmptyBrowserRules(cfg.Rules, proc.Name)
-		if !changed {
-			return false, nil
+		// Even an unchanged item may have slipped below a user rule.
+		// Check the tab's actual host as well as the registrable domain.
+		check := slices.Clone(items)
+		if page, ok := rules.HostName(e.Page); ok && !slices.Contains(items, page) {
+			for _, p := range items {
+				if browserCatches(p, page) && page != strings.TrimPrefix(p, ".") {
+					check = append(check, page)
+					break
+				}
+			}
 		}
 		// What the edit could not change: a rule above the extension's.
 		lost := func() (out []BrowserLoss, above string) {
 			out = []BrowserLoss{}
-			for _, p := range items {
+			for _, p := range check {
 				host := strings.TrimPrefix(p, ".")
-				w := browserWinner(*cfg, "", proc, host)
-				if w < 0 || !browserRuleFor(cfg.Rules[w], proc.Name) || cfg.Rules[w].Action != act || cfg.Rules[w].Profile != profile {
+				for _, match := range browserAppMatches(proc.Name) {
+					w := browserWinner(*cfg, "", browserProc(match.Pattern), host)
+					if w >= 0 && browserRuleFor(cfg.Rules[w], proc.Name) && cfg.Rules[w].Action == act && cfg.Rules[w].Profile == profile {
+						continue
+					}
 					rule := "«Всё остальное»"
 					if w >= 0 {
 						rule = cfg.Rules[w].Name
+						if rule == "" {
+							rule = "Без названия"
+						}
 						if above == "" && !browserRuleFor(cfg.Rules[w], proc.Name) {
 							above = rule
 						}
 					}
 					out = append(out, BrowserLoss{Pattern: p, Rule: rule})
+					break
 				}
 			}
 			return out, above
@@ -587,10 +609,11 @@ func (c *Controller) BrowserAdd(e BrowserEdit) (BrowserResult, error) {
 		var above string
 		if res.Lost, above = lost(); above != "" {
 			cfg.Rules = hoistBrowserRules(cfg.Rules, proc.Name)
+			changed = true
 			res.Raised = above
 			res.Lost, _ = lost()
 		}
-		return true, nil
+		return changed, nil
 	})
 	if err != nil {
 		return BrowserResult{}, err

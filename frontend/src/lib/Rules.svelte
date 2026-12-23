@@ -348,11 +348,39 @@
     persist(next).catch(() => {});
   }
 
-  function remove(i: number) {
-    if (!confirm(`Удалить правило «${title(s!.rules[i])}»?`)) return;
+  // WKWebView needs a UI delegate for window.confirm. Keep the dialog in
+  // the page and never apply a captured index to a refreshed ruleset.
+  let deletion = $state.raw<{ list: Settings; index: number; trigger: HTMLButtonElement } | null>(null);
+
+  function focusCancel(el: HTMLButtonElement) {
+    el.focus();
+  }
+
+  function closeDeletion(confirmed = false) {
+    const target = deletion;
+    if (!target) return;
+    deletion = null;
+    target.trigger.focus();
+    if (!confirmed) return;
+    if (s !== target.list) {
+      toast({ tone: 'info', text: () => 'Список изменился. Выберите правило для удаления ещё раз.' });
+      return;
+    }
     const next = clone();
-    next.rules.splice(i, 1);
-    persist(next).catch(() => {});
+    next.rules.splice(target.index, 1);
+    persist(next).catch((e) => toast({ tone: 'error', text: () => hide(errText(e)) }));
+  }
+
+  function deletionKey(e: KeyboardEvent) {
+    if (!deletion) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeDeletion();
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const buttons = document.querySelectorAll<HTMLButtonElement>('#delete-rule button');
+      buttons[document.activeElement === buttons[0] ? 1 : 0]?.focus();
+    }
   }
 
   function setDefault(action: 'tunnel' | 'direct' | 'block', profile = '') {
@@ -401,6 +429,8 @@
 
   const main = $derived(mainTarget());
 </script>
+
+<svelte:window onkeydown={deletionKey} />
 
 <div class="page-wrap">
   <header class="row">
@@ -556,7 +586,7 @@
             <button class="icon" onclick={() => move(i, i + 1)} disabled={i === s.rules.length - 1 || !!q} title={q ? 'Очистите поиск, чтобы менять порядок' : 'Ниже'}
               ><Icon name="down" size={16} /></button
             >
-            <button class="icon danger" onclick={() => remove(i)} title="Удалить"><Icon name="trash" size={16} /></button>
+            <button class="icon danger" onclick={(e) => (deletion = { list: s!, index: i, trigger: e.currentTarget })} title="Удалить"><Icon name="trash" size={16} /></button>
           </div>
           {#if pr || li.length}
             <div class="problems">
@@ -608,6 +638,19 @@
     <Explain current={() => (s ? cleanSettings(s, main?.id) : null)} />
   {/if}
 </div>
+
+{#if deletion}
+  <div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && closeDeletion()}>
+    <div id="delete-rule" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-name">
+      <h2 id="delete-title">Удалить правило?</h2>
+      <p id="delete-name">{title(deletion.list.rules[deletion.index])}</p>
+      <div class="actions">
+        <button use:focusCancel onclick={() => closeDeletion()}>Отмена</button>
+        <button class="danger" onclick={() => closeDeletion(true)}>Удалить</button>
+      </div>
+    </div>
+  </div>
+{/if}
 
 {#if editing}
   <RuleEditor
@@ -759,6 +802,8 @@
 {/if}
 
 <style>
+  #delete-rule { width: min(420px, 94vw); }
+  #delete-name { overflow-wrap: anywhere; }
   .wizard { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; animation: fade 0.15s ease-out; }
   .wtop { display: flex; align-items: center; gap: 10px; padding: 14px 24px; font-size: 15px; }
   .page-wrap { display: grid; gap: 16px; max-width: 1000px; }

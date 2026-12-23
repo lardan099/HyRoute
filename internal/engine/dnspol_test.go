@@ -1056,6 +1056,27 @@ func TestDNSUDPNotTargets(t *testing.T) {
 
 // ---- browser DoH ----
 
+func TestChromeMacDoH(t *testing.T) {
+	r := newDNSRig(t, rules.Config{DefaultAction: rules.Direct}, dnspolicy.Config{BlockBrowserDoH: true}, Options{})
+	dst := netip.MustParseAddrPort("8.8.8.8:443")
+	for _, name := range []string{"google chrome", "Google Chrome Helper"} {
+		for _, proto := range []uint8{6, 17} {
+			if !r.c.dohBlocked(&procinfo.Info{Name: name}, proto, dst, "") {
+				t.Errorf("DoH missed for %s, protocol %d", name, proto)
+			}
+		}
+	}
+	for _, name := range []string{"helper", "other helper", "google chrome updater", "google chrome helper fake"} {
+		if r.c.dohBlocked(&procinfo.Info{Name: name}, 6, dst, "") {
+			t.Errorf("matched unrelated process %s", name)
+		}
+	}
+	r.setPolicy(t, dnspolicy.Config{})
+	if r.c.dohBlocked(&procinfo.Info{Name: "google chrome helper"}, 6, dst, "") {
+		t.Fatal("blocked with policy off")
+	}
+}
+
 func TestBrowserDoHBlock(t *testing.T) {
 	r := newDNSRig(t, rules.Config{DefaultAction: rules.Direct}, dnspolicy.Config{BlockBrowserDoH: true}, Options{})
 	rst := func(label string) {

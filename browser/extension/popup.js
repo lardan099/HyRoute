@@ -310,7 +310,9 @@ async function send(to, word, all) {
     const n = res.added + res.moved;
     let text = n ? `Готово: ${n} ${plural(n, 'адрес', 'адреса', 'адресов')} → ${word}, правило «${res.rule}».` : `Уже ${word}: ничего не изменилось.`;
     if (all && n) text = `Готово: весь сайт (${sites.length}) → ${word}, правило «${res.rule}».`;
-    if (res.raised) text += ` Правила из браузера подняты наверх: выше стояло правило «${res.raised}», оно решало сайт.`;
+    if (res.raised) text = `Правила браузера подняты выше правила «${res.raised}». Новые соединения пойдут ${word}.`;
+    if (res.lost.length) text = 'Часть адресов по-прежнему определяется другими правилами. Проверьте список ниже.';
+    else if (state.info.state !== 'connected') text = 'Правило сохранено. Подключите HyRoute, чтобы оно заработало.';
     $('done-text').textContent = text;
     $('done-lost').replaceChildren(...res.lost.map((l) =>
       el('li', {}, `${l.pattern.replace(/^\./, '')}: всё ещё решает правило «${l.rule}» выше. Поднимите правила «Из браузера» в HyRoute.`)));

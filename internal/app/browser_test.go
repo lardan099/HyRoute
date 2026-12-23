@@ -174,6 +174,45 @@ func TestBrowserAddServerAndLost(t *testing.T) {
 	}
 }
 
+func TestBrowserRepeatRestoresPriority(t *testing.T) {
+	for _, host := range []string{".example.com", "www.example.com", "helper.example.com"} {
+		t.Run(host, func(t *testing.T) {
+			c := browserCtl(t)
+			edit := BrowserEdit{App: "google chrome", Page: "www.example.com", Sites: []string{".example.com"}, To: "vpn"}
+			above := rules.Rule{Name: "Прямое", Domains: []string{host}, Action: rules.Direct}
+			if host == "helper.example.com" {
+				scopes := browserAppMatches(edit.App)
+				if len(scopes) < 2 {
+					t.Skip("macOS network helper only")
+				}
+				edit.Page = host
+				above.Apps = scopes[1:]
+			}
+			if _, err := c.BrowserAdd(edit); err != nil {
+				t.Fatal(err)
+			}
+			cfg := c.Settings().Config
+			cfg.DefaultAction = rules.Direct
+			cfg.Rules = append([]rules.Rule{above}, cfg.Rules...)
+			if _, err := c.SaveRulesIn(EditGuard{}, cfg); err != nil {
+				t.Fatal(err)
+			}
+			before := c.SettingsRev()
+			got, err := c.BrowserAdd(edit)
+			if err != nil || got.Same != 1 || got.Raised != "Прямое" || len(got.Lost) != 0 || got.Rev == before {
+				t.Fatalf("repeat: %+v %v", got, err)
+			}
+			rs := c.Settings().Rules
+			if len(rs) != 2 || rs[1].Name != "Прямое" || len(rs[0].Domains) != 1 {
+				t.Fatalf("unexpected rules: %+v", rs)
+			}
+			if again, err := c.BrowserAdd(edit); err != nil || again.Raised != "" || again.Rev != got.Rev {
+				t.Fatalf("redundant save: %+v %v", again, err)
+			}
+		})
+	}
+}
+
 func TestBrowserEditScope(t *testing.T) {
 	c := browserCtl(t)
 	cfg := rules.Config{DefaultAction: rules.Direct, Rules: []rules.Rule{

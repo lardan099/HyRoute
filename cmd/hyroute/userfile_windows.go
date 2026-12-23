@@ -2,7 +2,12 @@
 
 package main
 
-import "github.com/lardan099/hyroute/internal/store"
+import (
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"github.com/lardan099/hyroute/internal/backup"
+	"github.com/lardan099/hyroute/internal/store"
+)
 
 // fileUser is whose file a dialog picked. On Windows the window is this
 // process's own: store's user-file functions check the logged-on user's
@@ -19,4 +24,13 @@ func (g *GUI) writeUserFile(_ fileUser, path string, b []byte) error {
 // readUserFile reads at most max bytes of path, a file the user picked.
 func (g *GUI) readUserFile(_ fileUser, path string, max int64) ([]byte, error) {
 	return store.ReadUserFile(path, max)
+}
+
+func (g *GUI) openBackupFile(o runtime.OpenDialogOptions) (string, []byte, error) {
+	path, err := g.win.openFile(o)
+	if err != nil || path == "" {
+		return "", nil, err
+	}
+	b, err := g.readUserFile(g.win.dialogUser(path), path, backup.MaxFile)
+	return path, b, err
 }
