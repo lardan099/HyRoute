@@ -1,2 +1,12 @@
 # Golden test files are compared byte for byte.
 **/testdata/** text eol=lf
+
+# Vite hashes include line endings in Svelte text and template literals.
+frontend/index.html text eol=lf
+frontend/src/**/*.svelte text eol=lf
+frontend/src/**/*.ts text eol=lf
+frontend/src/**/*.css text eol=lf
+web/shared/*.css text eol=lf
+frontend/dist/index.html text eol=lf
+frontend/dist/assets/*.js text eol=lf
+frontend/dist/assets/*.css text eol=lf
