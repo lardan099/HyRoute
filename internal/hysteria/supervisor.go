@@ -589,7 +589,8 @@ func (s *Supervisor) runOnce(ctx context.Context) (time.Duration, ErrorKind, str
 	}
 
 	if hop != nil {
-		hop.start(proc.ownsUDP, kick)
+		relay := hop.local.LocalAddr().(*net.UDPAddr).AddrPort()
+		hop.start(func(from netip.AddrPort) bool { return proc.ownsUDP(from, relay) }, kick)
 	}
 	var (
 		connectedAt time.Time
@@ -967,7 +968,7 @@ func randomString(n int) string {
 
 // process is the minimal view of a started child.
 type process interface {
-	ownsUDP(netip.AddrPort) bool
+	ownsUDP(local, remote netip.AddrPort) bool
 	Wait() error
 	Kill() error
 }

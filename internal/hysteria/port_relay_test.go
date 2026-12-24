@@ -55,8 +55,8 @@ func TestHopValidationAndGecko(t *testing.T) {
 }
 
 func TestPortRelayConfig(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("Windows")
+	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+		t.Skip("requires UDP owner lookup")
 	}
 	for _, host := range []string{"gecko.test", "192.0.2.1"} {
 		for _, sni := range []string{"", "preserve.test"} {

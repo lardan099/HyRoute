@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"math/bits"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -104,8 +105,9 @@ acl:
 			_, _ = echo.WriteToUDPAddrPort(b[:n], from)
 		}
 	}()
-	for _, scenario := range []string{"single", "hopping", "silent-first", "silent-next", "xray-fm"} {
+	for _, scenario := range []string{"single", "single-fm", "single-loss", "single-ipv6", "pool", "hopping", "silent-first", "silent-next", "xray-fm"} {
 		t.Run(scenario, func(t *testing.T) {
+			single := scenario == "single" || scenario == "single-fm" || scenario == "single-loss" || scenario == "single-ipv6"
 			var first, dropped, seen atomic.Uint32
 			var source atomic.Uint32
 			var changed atomic.Bool
@@ -129,7 +131,17 @@ acl:
 				}
 			}()
 			front := func(mask uint32) uint16 {
-				c := listen(t)
+				var c *net.UDPConn
+				if scenario == "single-ipv6" {
+					v6, err := net.ListenUDP("udp6", &net.UDPAddr{IP: net.IPv6loopback})
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = v6.Close() })
+					c = v6
+				} else {
+					c = listen(t)
+				}
 				port := c.LocalAddr().(*net.UDPAddr).AddrPort().Port()
 				go func() {
 					var b [65535]byte
@@ -144,6 +156,9 @@ acl:
 							changed.Store(true)
 						}
 						seen.Or(mask)
+						if scenario == "single-loss" && dropped.CompareAndSwap(0, 1) {
+							continue
+						}
 						if scenario == "silent-first" && first.Load() == mask || scenario == "silent-next" && first.Load() != mask {
 							dropped.Add(1)
 							continue
@@ -154,12 +169,30 @@ acl:
 				}()
 				return port
 			}
-			a, b := front(1), front(2)
+			a := front(1)
+			var b uint16
 			hop := ""
-			if scenario != "single" {
+			if scenario == "pool" {
+				// Observe the destination separately from the source socket.
+				// A native hopper can replace the source socket or choose the
+				// same port twice. The relay must keep its source port stable.
+				hop = fmt.Sprintf("&mportHopInt=5&mport=%d", a)
+				for i := 1; i < 32; i++ {
+					hop += fmt.Sprintf(",%d", front(1<<i))
+				}
+			} else if !single {
+				b = front(2)
 				hop = fmt.Sprintf("&mport=%d,%d&mportHopInt=5", a, b)
 			}
-			raw := fmt.Sprintf("hy2://test-auth@127.0.0.1:%d?obfs=gecko&obfs-password=test-mask&pinSHA256=%x%s", a, sha256.Sum256(cert.Certificate[0]), hop)
+			host := "127.0.0.1"
+			if scenario == "single-ipv6" {
+				host = "[::1]"
+			}
+			raw := fmt.Sprintf("hy2://test-auth@%s:%d?obfs=gecko&obfs-password=test-mask&pinSHA256=%x%s", host, a, sha256.Sum256(cert.Certificate[0]), hop)
+			if scenario == "single-fm" {
+				mask := `{"udp":[{"type":"salamander","settings":{"packetSize":"600-1100","password":"test-mask"}}]}`
+				raw = fmt.Sprintf("hy2://test-auth@%s:%d?fm=%s&pcs=%x", name, a, url.QueryEscape(mask), sha256.Sum256(cert.Certificate[0]))
+			}
 			if scenario == "xray-fm" {
 				mask := fmt.Sprintf(`{"udp":[{"type":"salamander","settings":{"packetSize":"600-1100","password":"test-mask"}},{"type":"udphop","settings":{"mode":"intervalRemote","remotePorts":"%d,%d","interval":5}}]}`, a, b)
 				raw = fmt.Sprintf("hy2://test-auth@%s:443?fm=%s&pcs=%x", name, url.QueryEscape(mask), sha256.Sum256(cert.Certificate[0]))
@@ -225,6 +258,16 @@ acl:
 				}
 			}
 			check()
+			if scenario == "pool" {
+				for i := 0; i < 5 && bits.OnesCount32(seen.Load()) < 2; i++ {
+					time.Sleep(5200 * time.Millisecond)
+					check()
+				}
+				if bits.OnesCount32(seen.Load()) < 2 {
+					t.Fatal("no destination port change after five intervals")
+				}
+				t.Logf("distinct destination ports=%d, source port changed=%v", bits.OnesCount32(seen.Load()), changed.Load())
+			}
 			if scenario == "hopping" || scenario == "silent-next" || scenario == "xray-fm" {
 				time.Sleep(5200 * time.Millisecond)
 				after := time.Now()
@@ -234,10 +277,10 @@ acl:
 			if changed.Load() {
 				t.Fatal("outer socket changed")
 			}
-			if (scenario == "silent-first" || scenario == "silent-next") && dropped.Load() == 0 {
+			if (scenario == "silent-first" || scenario == "silent-next" || scenario == "single-loss") && dropped.Load() == 0 {
 				t.Fatal("no loss exercised")
 			}
-			if scenario != "single" && seen.Load() != 3 {
+			if !single && scenario != "pool" && seen.Load() != 3 {
 				t.Fatal("second port not used")
 			}
 			if s.Status().Restarts != 0 {

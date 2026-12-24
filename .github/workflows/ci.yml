@@ -58,6 +58,8 @@ jobs:
       # artifacts.
       - name: App bundle
         run: scripts/build-macos.sh
+      - name: Verify packaged macOS binaries and Gecko over loopback
+        run: bash scripts/test-macos-bundle.sh dist/HyRoute-*-macos-universal.zip
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: HyRoute-macos

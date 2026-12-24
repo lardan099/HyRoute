@@ -52,7 +52,7 @@ func killOnCloseJob() (windows.Handle, error) {
 
 type execProcess struct{ cmd *exec.Cmd }
 
-func (p execProcess) ownsUDP(local netip.AddrPort) bool {
+func (p execProcess) ownsUDP(local, _ netip.AddrPort) bool {
 	pid, err := attrib.LookupUDPOwnerStrict(local)
 	return err == nil && pid == uint32(p.cmd.Process.Pid)
 }

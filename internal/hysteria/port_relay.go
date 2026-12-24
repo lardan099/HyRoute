@@ -108,7 +108,7 @@ type portRelay struct {
 
 func preparePortRelay(p *Profile, opts *RunOptions) (*portRelay, error) {
 	// Respect the user's choice to let the child resolve unpinned names.
-	if runtime.GOOS != "windows" || p.Via != "" || opts.UDPRelay != "" || (opts.ServerIP == "" && !p.HostIsIP()) {
+	if (runtime.GOOS != "windows" && runtime.GOOS != "darwin") || p.Via != "" || opts.UDPRelay != "" || (opts.ServerIP == "" && !p.HostIsIP()) {
 		return nil, nil
 	}
 	ranges, err := ParsePorts(NormalizePorts(p.Ports))
