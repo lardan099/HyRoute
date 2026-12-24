@@ -56,16 +56,22 @@ func echoRoundTrip(t *testing.T, c net.Conn, payload []byte) {
 }
 
 func TestSniffTLSTunnelRemoteDNS(t *testing.T) {
+	// Prepare TLS before dialing. Cold key generation on a busy runner
+	// must not spend the relay's first-byte deadline.
+	hello := clientHello(t, "Sni.Example.com")
 	f, ch := sniffFixture(t, rules.Tunnel)
 	f.relay.PreferRemoteDNS = true
 	rec := &flows.Record{}
 	c := f.dialEntry(t, &nat.Entry{Mode: nat.Sniff, Rec: rec})
 	defer c.Close()
-	hello := clientHello(t, "Sni.Example.com")
 	// Deliver the hello in two segments.
-	c.Write(hello[:7])
+	if _, err := c.Write(hello[:7]); err != nil {
+		t.Fatal(err)
+	}
 	time.Sleep(20 * time.Millisecond)
-	c.Write(hello[7:])
+	if _, err := c.Write(hello[7:]); err != nil {
+		t.Fatal(err)
+	}
 	d := <-ch
 	if d.domain != "sni.example.com" || d.src != rules.SrcSNI {
 		t.Fatalf("decision input %+v", d)
@@ -138,10 +144,11 @@ func TestSniffTimeoutAndServerFirst(t *testing.T) {
 }
 
 func TestSniffBlockAndTunnelDown(t *testing.T) {
+	blocked, down := clientHello(t, "blocked.example"), clientHello(t, "down.example")
 	f, _ := sniffFixture(t, rules.Block)
 	c := f.dialEntry(t, &nat.Entry{Mode: nat.Sniff})
 	defer c.Close()
-	c.Write(clientHello(t, "blocked.example"))
+	c.Write(blocked)
 	expectReset(t, c)
 	if f.relay.Blocked.Load() != 1 {
 		t.Fatal("blocked counter")
@@ -151,7 +158,7 @@ func TestSniffBlockAndTunnelDown(t *testing.T) {
 	f2.tunnel.up.Store(false)
 	c2 := f2.dialEntry(t, &nat.Entry{Mode: nat.Sniff})
 	defer c2.Close()
-	c2.Write(clientHello(t, "down.example"))
+	c2.Write(down)
 	expectReset(t, c2)
 	if r := <-f2.done; r.Route != "rejected" || r.Reason != "tunnel unavailable" {
 		t.Fatalf("%+v", r)
@@ -273,6 +280,7 @@ func TestProxyRequest(t *testing.T) {
 
 // stats: the decider's failover reaches the record with the route.
 func TestSniffDecisionFailover(t *testing.T) {
+	hello := clientHello(t, "fo.example")
 	f := newFixture(t)
 	f.relay.Decide = func(e *nat.Entry, domain string, src rules.DomainSource) rules.Result {
 		return rules.Result{Action: rules.Tunnel, Profile: "nl", Group: "grp-000000000001", Failover: true, Rule: "r", Domain: domain, DomainSrc: src}
@@ -280,7 +288,7 @@ func TestSniffDecisionFailover(t *testing.T) {
 	rec := &flows.Record{}
 	c := f.dialEntry(t, &nat.Entry{Mode: nat.Sniff, Rec: rec})
 	defer c.Close()
-	c.Write(clientHello(t, "fo.example"))
+	c.Write(hello)
 	<-f.seen
 	c.Close()
 	<-f.done
@@ -358,8 +366,8 @@ func TestSniffLearnsServerFirst(t *testing.T) {
 	}
 	// A client that talks first to the learned address is seen within the
 	// short wait and the address is forgotten.
-	c := f.dialEntry(t, &nat.Entry{Mode: nat.Sniff, Flow: nat.FlowKey{Dst: g}})
 	hello := clientHello(t, "talks.example.com")
+	c := f.dialEntry(t, &nat.Entry{Mode: nat.Sniff, Flow: nat.FlowKey{Dst: g}})
 	c.Write(hello)
 	if d := <-ch; d.domain != "talks.example.com" {
 		t.Fatalf("%+v", d)
