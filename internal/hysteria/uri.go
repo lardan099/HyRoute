@@ -39,8 +39,8 @@ func ParseURI(s string) (p Profile, warnings []string, err error) {
 		Ports: l.Ports,
 		Auth:  l.Auth,
 		TLS:   TLS{SNI: l.SNI, Insecure: l.Insecure, PinSHA256: l.PinSHA256, ECH: l.ECH},
-		Obfs:  Obfs{Type: l.ObfsType, Password: l.ObfsPassword},
-		Hop:   Hop{Interval: l.HopInterval},
+		Obfs:  Obfs{Type: l.ObfsType, Password: l.ObfsPassword, MinPacketSize: l.MinPacketSize, MaxPacketSize: l.MaxPacketSize},
+		Hop:   Hop{Interval: l.HopInterval, MinInterval: l.MinHopInterval, MaxInterval: l.MaxHopInterval},
 	}
 	// Bandwidth switches the connection to Brutal; a speed a panel put in
 	// the link is no reason to do that behind the user's back.

@@ -4,6 +4,7 @@ package hysteria
 
 import (
 	"io"
+	"net/netip"
 	"os"
 	"os/exec"
 )
@@ -11,6 +12,9 @@ import (
 // On non-Windows hosts (development, tests) the child is a plain process.
 
 type execProcess struct{ cmd *exec.Cmd }
+
+// Only Windows uses the local port relay.
+func (execProcess) ownsUDP(netip.AddrPort) bool { return false }
 
 func (p execProcess) Wait() error { return p.cmd.Wait() }
 func (p execProcess) Kill() error { return p.cmd.Process.Kill() }

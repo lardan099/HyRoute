@@ -5,11 +5,13 @@ package hysteria
 import (
 	"fmt"
 	"io"
+	"net/netip"
 	"os/exec"
 	"sync"
 	"syscall"
 	"unsafe"
 
+	"github.com/lardan099/hyroute/internal/attrib"
 	"golang.org/x/sys/windows"
 )
 
@@ -49,6 +51,11 @@ func killOnCloseJob() (windows.Handle, error) {
 }
 
 type execProcess struct{ cmd *exec.Cmd }
+
+func (p execProcess) ownsUDP(local netip.AddrPort) bool {
+	pid, err := attrib.LookupUDPOwnerStrict(local)
+	return err == nil && pid == uint32(p.cmd.Process.Pid)
+}
 
 func (p execProcess) Wait() error { return p.cmd.Wait() }
 func (p execProcess) Kill() error { return p.cmd.Process.Kill() }

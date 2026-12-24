@@ -263,9 +263,8 @@ func udpProbe(ep *tunnels.Endpoint) error {
 				done <- err
 				return
 			}
-			var m dnsmessage.Message
-			if m.Unpack(buf[:n]) == nil && m.ID == id {
-				done <- nil
+			if match, replyErr := checkDNSReply(buf[:n], id, msg.Questions[0]); match {
+				done <- replyErr
 				return
 			}
 		}
@@ -277,11 +276,24 @@ func udpProbe(ep *tunnels.Endpoint) error {
 		select {
 		case err := <-done:
 			if err != nil {
-				return fmt.Errorf("ответ не получен: %v", err)
+				return fmt.Errorf("проверка UDP: %w", err)
 			}
 			return nil
 		case <-time.After(2 * time.Second):
 		}
 	}
-	return errors.New("ответа на DNS-запрос через UDP нет за 6 с: UDP через сервер не проходит")
+	return errors.New("нет ответа от DNS 1.1.1.1 по UDP за 6 с")
+}
+
+// An echoed request or unrelated packet is not proof of a DNS round trip.
+func checkDNSReply(data []byte, id uint16, question dnsmessage.Question) (bool, error) {
+	var m dnsmessage.Message
+	if m.Unpack(data) != nil || m.ID != id || !m.Response || m.OpCode != 0 ||
+		len(m.Questions) != 1 || m.Questions[0] != question {
+		return false, nil
+	}
+	if m.RCode != dnsmessage.RCodeSuccess {
+		return true, fmt.Errorf("UDP-ответ получен, ошибка DNS %s", m.RCode)
+	}
+	return true, nil
 }

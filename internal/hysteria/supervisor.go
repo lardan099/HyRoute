@@ -507,6 +507,7 @@ func (s *Supervisor) runOnce(ctx context.Context) (time.Duration, ErrorKind, str
 		opts.ServerIP = pinned.String()
 	}
 	var cfg []byte
+	var hop *portRelay
 	if balance != nil {
 		cfg, err = vless.BalanceConfig(*balance, balanceIPs, vless.Run{
 			SOCKSListen: opts.SOCKSListen, SOCKSUsername: user, SOCKSPassword: pass, Via: upstream,
@@ -521,7 +522,15 @@ func (s *Supervisor) runOnce(ctx context.Context) (time.Duration, ErrorKind, str
 		cfg, err = vless.Config(s.Profile.VLESS, vless.Run{Host: s.Profile.Host, Port: port, Dial: pinned, Via: upstream,
 			SOCKSListen: opts.SOCKSListen, SOCKSUsername: user, SOCKSPassword: pass})
 	} else {
-		cfg, err = BuildConfig(&s.Profile, opts)
+		profile := s.Profile
+		hop, err = preparePortRelay(&profile, &opts)
+		if err != nil {
+			return 0, ErrOther, "Не удалось подготовить смену портов: " + err.Error()
+		}
+		if hop != nil {
+			defer hop.close()
+		}
+		cfg, err = BuildConfig(&profile, opts)
 	}
 	if err != nil {
 		return 0, ErrConfig, "Ошибка в профиле: " + err.Error()
@@ -579,6 +588,9 @@ func (s *Supervisor) runOnce(ctx context.Context) (time.Duration, ErrorKind, str
 		return 0, ErrOther, "Не удалось запустить " + exe + ": " + err.Error()
 	}
 
+	if hop != nil {
+		hop.start(proc.ownsUDP, kick)
+	}
 	var (
 		connectedAt time.Time
 		lastKind    = ErrOther
@@ -955,6 +967,7 @@ func randomString(n int) string {
 
 // process is the minimal view of a started child.
 type process interface {
+	ownsUDP(netip.AddrPort) bool
 	Wait() error
 	Kill() error
 }

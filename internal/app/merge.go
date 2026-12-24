@@ -182,12 +182,12 @@ func keepLocal(fresh, old hysteria.Profile) hysteria.Profile {
 		return fresh
 	}
 	hop := old.Hop
-	if fresh.Hop.Interval != "" {
-		hop = hysteria.Hop{Interval: fresh.Hop.Interval}
+	if fresh.Hop != (hysteria.Hop{}) {
+		hop = fresh.Hop
 	}
 	fresh.Bandwidth, fresh.Hop, fresh.Congestion, fresh.QUIC = old.Bandwidth, hop, old.Congestion, old.QUIC
 	fresh.FastOpen, fresh.PinServerIP, fresh.TLS.CA = old.FastOpen, old.PinServerIP, old.TLS.CA
-	if fresh.Obfs.Type == old.Obfs.Type {
+	if fresh.Obfs.Type == old.Obfs.Type && fresh.Obfs.MinPacketSize == 0 && fresh.Obfs.MaxPacketSize == 0 {
 		fresh.Obfs.MinPacketSize, fresh.Obfs.MaxPacketSize = old.Obfs.MinPacketSize, old.Obfs.MaxPacketSize
 	}
 	return fresh

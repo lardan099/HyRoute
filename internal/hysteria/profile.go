@@ -310,6 +310,18 @@ func (p *Profile) Validate() error {
 		if p.Obfs.Password == "" {
 			return errors.New("obfs password is empty")
 		}
+		if strings.EqualFold(p.Obfs.Type, "gecko") {
+			lo, hi := p.Obfs.MinPacketSize, p.Obfs.MaxPacketSize
+			if lo == 0 {
+				lo = 512
+			}
+			if hi == 0 {
+				hi = 1200
+			}
+			if lo < 1 || hi > 2048 || lo > hi {
+				return errors.New("Gecko допускает размеры пакетов от 1 до 2048 байт, минимум не должен превышать максимум")
+			}
+		}
 	default:
 		return fmt.Errorf("unsupported obfs type %q", p.Obfs.Type)
 	}
@@ -337,7 +349,8 @@ func (p *Profile) Validate() error {
 			return fmt.Errorf("интервал port hopping %s: Hysteria принимает не меньше %s", d, hy2uri.MinHopInterval)
 		}
 	}
-	return nil
+	_, _, err := p.Hop.bounds()
+	return err
 }
 
 // validateVLESS: one port, no Hysteria settings, and VLESS settings Xray

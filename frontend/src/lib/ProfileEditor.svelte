@@ -20,6 +20,8 @@
   let showSecrets = $state(false);
   let error = $state('');
   let saving = $state(false);
+  // svelte-ignore state_referenced_locally
+  let hopRange = $state(!!p.hop.minInterval || !!p.hop.maxInterval);
   // Privacy mode: the name, address and SNI are shown masked and read-only
   // until «Показать и редактировать», again once the mode is turned off
   // and on (as NetRuleEditor).
@@ -93,6 +95,15 @@
     saving = true;
     try {
       if (!p.obfs.type) p.obfs = {};
+      if (!isVLESS && !isAWG) {
+        if (p.obfs.type !== 'gecko') {
+          delete p.obfs.minPacketSize;
+          delete p.obfs.maxPacketSize;
+        }
+        p.hop = hopRange
+          ? { minInterval: p.hop.minInterval?.trim(), maxInterval: p.hop.maxInterval?.trim() }
+          : { interval: p.hop.interval?.trim() };
+      }
       await api.SaveProfile(p);
       onsaved();
     } catch (e) {
@@ -320,6 +331,15 @@
           <input class="grow" type={showSecrets ? 'text' : 'password'} bind:value={p.obfs.password} placeholder="пароль obfs" />
         {/if}
       </div>
+      {#if p.obfs.type === 'gecko'}
+        <label for="pe-gecko-min">Пакеты Gecko</label>
+        <div class="row">
+          <input id="pe-gecko-min" type="number" min="1" max="2048" placeholder="512" aria-label="Минимум байт" bind:value={p.obfs.minPacketSize} style="width: 90px" />
+          <span>–</span>
+          <input type="number" min="1" max="2048" placeholder="1200" aria-label="Максимум байт" bind:value={p.obfs.maxPacketSize} style="width: 90px" />
+          <span class="muted small">байт при подключении</span>
+        </div>
+      {/if}
     {/if}
     </div>
 
@@ -448,8 +468,19 @@
           <span class="muted small">пусто — BBR</span>
         </div>
 
-        <label for="pe-hop">Port hopping</label>
-        <input id="pe-hop" bind:value={p.hop.interval} placeholder="интервал, напр. 30s" style="width: 170px" />
+        <label for="pe-hop">Смена порта</label>
+        <div class="row">
+          {#if hopRange}
+            <input id="pe-hop" aria-label="Минимальный интервал" bind:value={p.hop.minInterval} placeholder="10s" style="width: 85px" />
+            <span>–</span>
+            <input aria-label="Максимальный интервал" bind:value={p.hop.maxInterval} placeholder="60s" style="width: 85px" />
+          {:else}
+            <input id="pe-hop" bind:value={p.hop.interval} placeholder="30s" style="width: 120px" />
+          {/if}
+          <label class="check"><input type="checkbox" bind:checked={hopRange} /> Диапазон</label>
+        </div>
+        <span></span>
+        <span class="muted small">Для нескольких портов. Минимальный интервал 5s.</span>
 
         {#if !p.via}
           <span></span>

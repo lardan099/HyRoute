@@ -88,6 +88,33 @@ func TestCheckProfileStandalone(t *testing.T) {
 	}
 }
 
+func TestCheckDNSReply(t *testing.T) {
+	q := dnsmessage.Question{Name: dnsmessage.MustNewName("example.com."), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}
+	msg := dnsmessage.Message{Header: dnsmessage.Header{ID: 42, Response: true}, Questions: []dnsmessage.Question{q}}
+	check := func(match, wantError bool) {
+		t.Helper()
+		wire, err := msg.Pack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, e := checkDNSReply(wire, 42, q); got != match || (e != nil) != wantError {
+			t.Fatalf("match %v, error %v", got, e)
+		}
+	}
+	check(true, false)
+	msg.Response = false
+	check(false, false)
+	msg.Response = true
+	msg.ID++
+	check(false, false)
+	msg.ID--
+	msg.Questions[0].Type = dnsmessage.TypeAAAA
+	check(false, false)
+	msg.Questions[0] = q
+	msg.RCode = dnsmessage.RCodeRefused
+	check(true, true)
+}
+
 func TestDiagnosticsRedacts(t *testing.T) {
 	c, _ := newCtl(t)
 	c.Version = "test"
