@@ -16,9 +16,7 @@ import (
 
 	"github.com/lardan099/hyroute/internal/hyconfig"
 	"github.com/lardan099/hyroute/internal/socks5"
-	"github.com/lardan099/hyroute/internal/srvmgr/jobs"
 	"github.com/lardan099/hyroute/internal/srvmgr/model"
-	"github.com/lardan099/hyroute/internal/srvmgr/redact"
 )
 
 func TestEndToEndThree(t *testing.T) {
@@ -29,8 +27,7 @@ func TestEndToEndThree(t *testing.T) {
 	for i, id := range w.ids {
 		conn[id] = serve(t, w.hosts[i])
 	}
-	eng := jobs.New(w.db, w.keys, redact.New(), conn, nil)
-	eng.Poll = 10 * time.Millisecond
+	eng := w.engine(conn)
 	l := New(Deps{Store: w.db, Keys: w.keys, Jobs: eng, VerifyTimeout: 2 * time.Second, Poll: 10 * time.Millisecond})
 	eng.Register(l.Kind())
 	eng.Register(l.UnlinkKind())

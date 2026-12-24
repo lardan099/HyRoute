@@ -379,6 +379,7 @@ type world struct {
 	chain       int64
 	linker      *Linker
 	stop        func()
+	ended       sync.Map // job ID -> last attempt whose Finished hook returned
 }
 
 func newWorld(t *testing.T, exitCfg string) *world {
@@ -412,11 +413,19 @@ func newWorld(t *testing.T, exitCfg string) *world {
 	return w
 }
 
+func (w *world) engine(conn jobs.Connector) *jobs.Engine {
+	eng := jobs.New(w.db, w.keys, redact.New(), conn, nil)
+	eng.Poll = 10 * time.Millisecond
+	eng.OnEnd = func(_ context.Context, j model.Job) {
+		w.ended.Store(j.ID, j.Attempt)
+	}
+	return eng
+}
+
 // controller starts a controller process on the world's database; stop
 // ends it as a dying process would.
 func (w *world) controller() (*Linker, func()) {
-	eng := jobs.New(w.db, w.keys, redact.New(), hosts{w.in: w.entry, w.out: w.exit}, nil)
-	eng.Poll = 10 * time.Millisecond
+	eng := w.engine(hosts{w.in: w.entry, w.out: w.exit})
 	l := New(Deps{Store: w.db, Keys: w.keys, Jobs: eng, VerifyTimeout: 300 * time.Millisecond, Poll: 10 * time.Millisecond})
 	eng.Register(l.Kind())
 	eng.Register(l.UnlinkKind())
@@ -440,11 +449,22 @@ func (w *world) submit() model.Job {
 
 func (w *world) wait(j model.Job) (model.Job, string) {
 	w.t.Helper()
-	for i := 0; i < 500 && !j.State.Terminal(); i++ {
+	// A terminal job is saved before Finished updates the links and servers.
+	// Wait for OnEnd for this attempt, including a retry after recovery.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if attempt, ok := w.ended.Load(j.ID); ok && attempt.(int) >= j.Attempt {
+			break
+		}
+		if time.Now().After(deadline) {
+			w.t.Fatalf("job %d: timed out waiting for OnEnd (attempt %d)", j.ID, j.Attempt)
+		}
 		time.Sleep(10 * time.Millisecond)
-		j, _ = w.db.JobByID(context.Background(), j.ID)
 	}
-	time.Sleep(20 * time.Millisecond) // the Finished hook
+	j, err := w.db.JobByID(context.Background(), j.ID)
+	if err != nil {
+		w.t.Fatal(err)
+	}
 	ls, _ := w.db.JobLogs(context.Background(), j.ID, 0, 0)
 	var b strings.Builder
 	for _, l := range ls {
@@ -788,8 +808,7 @@ func TestLinkCommitKeepsServersOnceStored(t *testing.T) {
 	w.stop()
 	var fail atomic.Bool
 	fail.Store(true)
-	eng := jobs.New(w.db, w.keys, redact.New(), hosts{w.in: w.entry, w.out: w.exit}, nil)
-	eng.Poll = 10 * time.Millisecond
+	eng := w.engine(hosts{w.in: w.entry, w.out: w.exit})
 	w.linker = New(Deps{Store: failRevision{w.db, w.in, &fail}, Keys: w.keys, Jobs: eng, VerifyTimeout: 300 * time.Millisecond, Poll: 10 * time.Millisecond})
 	eng.Register(w.linker.Kind())
 	ctx, cancel := context.WithCancel(context.Background())
@@ -913,8 +932,7 @@ func TestLinkFailedWithoutRollbackStaysDeployed(t *testing.T) {
 	close(block)
 	<-stopped
 
-	eng := jobs.New(w.db, w.keys, redact.New(), hosts{w.in: w.entry, w.out: w.exit}, nil)
-	eng.Poll = 10 * time.Millisecond
+	eng := w.engine(hosts{w.in: w.entry, w.out: w.exit})
 	w.linker = New(Deps{Store: w.db, Keys: w.keys, Jobs: eng, VerifyTimeout: 300 * time.Millisecond, Poll: 10 * time.Millisecond})
 	k := w.linker.Kind()
 	steps := k.Steps

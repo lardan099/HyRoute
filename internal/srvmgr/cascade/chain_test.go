@@ -18,9 +18,7 @@ import (
 	"time"
 
 	"github.com/lardan099/hyroute/internal/hyconfig"
-	"github.com/lardan099/hyroute/internal/srvmgr/jobs"
 	"github.com/lardan099/hyroute/internal/srvmgr/model"
-	"github.com/lardan099/hyroute/internal/srvmgr/redact"
 	"github.com/lardan099/hyroute/internal/srvmgr/secrets"
 	"github.com/lardan099/hyroute/internal/srvmgr/store"
 	"github.com/lardan099/hyroute/internal/srvmgr/store/sqlite"
@@ -108,8 +106,7 @@ func (w *chainWorld) controller() (*Linker, func()) {
 	for i, id := range w.ids {
 		hs[id] = w.hosts[i]
 	}
-	eng := jobs.New(w.db, w.keys, redact.New(), hs, nil)
-	eng.Poll = 10 * time.Millisecond
+	eng := w.engine(hs)
 	l := New(Deps{Store: w.db, Keys: w.keys, Jobs: eng, VerifyTimeout: 300 * time.Millisecond, Poll: 10 * time.Millisecond})
 	eng.Register(l.Kind())
 	eng.Register(l.UnlinkKind())

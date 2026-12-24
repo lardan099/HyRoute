@@ -28,9 +28,7 @@ import (
 	"github.com/lardan099/hyroute/internal/hyconfig"
 	"github.com/lardan099/hyroute/internal/socks5"
 	"github.com/lardan099/hyroute/internal/srvmgr/apply"
-	"github.com/lardan099/hyroute/internal/srvmgr/jobs"
 	"github.com/lardan099/hyroute/internal/srvmgr/model"
-	"github.com/lardan099/hyroute/internal/srvmgr/redact"
 	"github.com/lardan099/hyroute/internal/srvmgr/remote"
 	"github.com/lardan099/hyroute/internal/srvmgr/remote/sshexec"
 	"github.com/lardan099/hyroute/internal/srvmgr/remote/sshtest"
@@ -262,8 +260,7 @@ func TestEndToEnd(t *testing.T) {
 	w := newWorld(t, exitPW)
 	w.stop() // the simulators' own controller: this one goes by SSH
 	conn := sshHosts{w.in: serve(t, w.entry), w.out: serve(t, w.exit)}
-	eng := jobs.New(w.db, w.keys, redact.New(), conn, nil)
-	eng.Poll = 10 * time.Millisecond
+	eng := w.engine(conn)
 	l := New(Deps{Store: w.db, Keys: w.keys, Jobs: eng, VerifyTimeout: 2 * time.Second, Poll: 10 * time.Millisecond})
 	eng.Register(l.Kind())
 	eng.Register(l.UnlinkKind())
