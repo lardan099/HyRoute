@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -224,6 +225,33 @@ func (c *Controller) hasBalanceReplacement(rawURL string, profiles []hysteria.Pr
 	return false
 }
 
+// A panel may be busy or require a known subscription format. Respect
+// Retry-After, leaving longer waits to a later manual or scheduled update.
+func subRetryDelay(value string, now time.Time) time.Duration {
+	const maxWait = 5 * time.Second
+	if seconds, err := strconv.ParseUint(value, 10, 64); err == nil || errors.Is(err, strconv.ErrRange) {
+		if seconds > uint64(maxWait/time.Second) {
+			return -1
+		}
+		return time.Duration(seconds) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		if at.Sub(now) > maxWait {
+			return -1
+		}
+		return max(0, at.Sub(now))
+	}
+	return time.Second
+}
+
+// A peer may close the connection during TLS or before sending headers.
+// Winsock reports WSAECONNRESET and WSAECONNABORTED as 10054 and 10053.
+func subConnectionClosed(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) ||
+		errors.Is(err, syscall.Errno(10054)) || errors.Is(err, syscall.Errno(10053))
+}
+
 func (c *Controller) requestSubscription(req *http.Request, preferVPN bool) (FetchResult, http.Header, error) {
 	client := subClient()
 	viaVPN := false
@@ -235,20 +263,53 @@ func (c *Controller) requestSubscription(req *http.Request, preferVPN bool) (Fet
 		}
 	}
 	resp, err := client.Do(req)
-	if failed := err != nil || resp.StatusCode >= 500; failed && !viaVPN && req.URL.Scheme == "https" {
+	// Do not immediately switch routes when the panel asks us to wait.
+	wait := err == nil && resp.StatusCode == http.StatusServiceUnavailable && resp.Header.Get("Retry-After") != ""
+	if failed := err != nil || resp.StatusCode >= 500; failed && !wait && !viaVPN && req.URL.Scheme == "https" {
 		// A panel the network blocks: once more through the main server's
 		// tunnel, as the rule databases do (https only: the VPN server
 		// must not see the token).
 		if tun := c.mainEndpoint(); tun != nil {
-			if r2, err2 := subTunnelClient(tun).Do(req.Clone(req.Context())); err2 == nil {
+			tunnel := subTunnelClient(tun)
+			if r2, err2 := tunnel.Do(req.Clone(req.Context())); err2 == nil {
 				if resp != nil {
 					resp.Body.Close()
 				}
 				resp, err, viaVPN = r2, nil, true
+				client = tunnel
 			} else if err != nil {
 				err = err2 // both failed: the tunnel's error is as good
 			}
 		}
+	}
+	busy := err == nil && resp.StatusCode == http.StatusServiceUnavailable
+	if (busy || subConnectionClosed(err)) && req.URL.Scheme == "https" {
+		ctx := req.Context()
+		delay := time.Second
+		if busy {
+			resp.Body.Close()
+			delay = subRetryDelay(resp.Header.Get("Retry-After"), time.Now())
+			if deadline, ok := ctx.Deadline(); delay < 0 || (ok && time.Until(deadline) <= delay) {
+				return FetchResult{}, nil, errors.New("сервер подписки временно недоступен (503). Повторите попытку позже")
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return FetchResult{}, nil, ctx.Err()
+		case <-time.After(delay):
+		}
+		// Ask for the common link-list format on a fresh connection. Keep
+		// the JSON probe, device identity, tunnel and redirect policy intact.
+		retry := req.Clone(ctx)
+		if strings.HasPrefix(req.UserAgent(), "HyRoute/") {
+			retry.Header.Set("User-Agent", "v2rayN/HyRoute-"+c.Version+" "+req.UserAgent())
+		}
+		tr := client.Transport.(*http.Transport).Clone()
+		tr.DisableKeepAlives = true
+		tr.Protocols = new(http.Protocols)
+		tr.Protocols.SetHTTP1(true)
+		client.Transport = tr
+		resp, err = client.Do(retry)
 	}
 	if err != nil {
 		// The error text contains the URL: never show it.
