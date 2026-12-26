@@ -43,14 +43,19 @@ func clashLines(text string) iter.Seq2[int, string] {
 		if yaml.Unmarshal([]byte(text), &doc) == nil && len(doc.Content) == 1 {
 			node := doc.Content[0]
 			if node.Kind == yaml.MappingNode {
+				// A config without a rules sequence has no main rules. Do
+				// not fall back to line scanning and activate sub-rules.
 				for i := 0; i < len(node.Content); i += 2 {
 					if node.Content[i].Value == "rules" {
 						node = node.Content[i+1]
-						if node.ShortTag() == "!!null" {
-							return
+						if node.Kind == yaml.AliasNode {
+							node = node.Alias
 						}
 						break
 					}
+				}
+				if node == nil || node.Kind != yaml.SequenceNode {
+					return
 				}
 			}
 			if node.Kind == yaml.SequenceNode {

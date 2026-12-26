@@ -42,13 +42,27 @@ func TestClashRulesWithoutConfig(t *testing.T) {
 }
 
 func TestClashEmptyRulesDoNotEnableSubRules(t *testing.T) {
-	text := `rules:
-sub-rules:
+	const nested = `sub-rules:
   auxiliary:
     - DOMAIN,other.example,Other
 `
-	r, err := Convert(text, Auto)
-	if err == nil || len(r.Rules) != 0 || r.Default != "" {
-		t.Fatalf("empty rules: %v, default %q, err %v", dump(r), r.Default, err)
+	for _, head := range []string{"rules:\n", "rules: []\n", "mode: direct\n", ""} {
+		r, err := Convert(head+nested, Auto)
+		if err == nil || len(r.Rules) != 0 || r.Default != "" {
+			t.Errorf("header %q: %v, default %q, err %v", head, dump(r), r.Default, err)
+		}
 	}
+}
+
+func TestClashAliasedRules(t *testing.T) {
+	text := `sub-rules:
+  other:
+    - DOMAIN,other.example,Other
+shared: &main
+  - DOMAIN,main.example,Proxy
+  - MATCH,DIRECT
+rules: *main
+`
+	r, err := Convert(text, Auto)
+	check(t, r, err, []string{"Proxy: exact:main.example"}, "DIRECT")
 }
