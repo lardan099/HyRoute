@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/lardan099/hyroute/internal/groups"
 	"github.com/lardan099/hyroute/internal/rules"
@@ -78,5 +79,47 @@ func TestTunnelReasonsFollowActiveAssignments(t *testing.T) {
 	setRules(t, c, rules.Direct, "")
 	if got := c.TunnelReasons(b); len(got) != 0 {
 		t.Fatalf("after removing rule and default: %v", got)
+	}
+}
+
+// Saving a proxy refreshes the routing session. Its listener has not yet
+// received a single connection, and its target is still routed indirectly.
+func TestProxyIdleStartsWhenIndirectRouteEnds(t *testing.T) {
+	for _, tc := range []string{"group", "chain"} {
+		t.Run(tc, func(t *testing.T) {
+			c, _ := newCtl(t)
+			first, second, _ := servers(t, c)
+			target := saveGroup(t, c, "Работа", groups.Failover, first, second)
+			if tc == "chain" {
+				exit := srv("", "Exit", "exit.example")
+				exit.Via = first
+				p, err := c.SaveProfile(exit)
+				if err != nil {
+					t.Fatal(err)
+				}
+				target = p.ID
+			}
+			setRules(t, c, rules.Tunnel, target)
+			if err := c.Connect(); err != nil {
+				t.Fatal(err)
+			}
+			defer c.Disconnect()
+			before := c.TunnelReasons(first)
+			in := ProxyInput{LocalProxy: store.LocalProxy{Enabled: true, Profile: first, Port: freePort(t)}}
+			if _, err := c.SaveProxy(in); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.TunnelReasons(first); !slices.Equal(got, before) {
+				t.Fatalf("unused proxy added a reason: %v -> %v", before, got)
+			}
+			setRules(t, c, rules.Direct, "")
+			if got := c.TunnelReasons(first); !slices.Equal(got, []string{"Ожидание простоя локального прокси"}) {
+				t.Fatalf("proxy-only target lost idle window: %v", got)
+			}
+			c.sleepProxies(time.Now().Add(proxySleepAfter + time.Second))
+			if got := c.TunnelReasons(first); len(got) != 0 || !c.Proxies()[0].Asleep {
+				t.Fatalf("target did not go to sleep: %v", got)
+			}
+		})
 	}
 }
