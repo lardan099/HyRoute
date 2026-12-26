@@ -174,7 +174,7 @@ instagram.com -> США
 | Xray, V2Ray | `routing.rules` из конфига |
 | Throne, Nekoray, sing-box, Hiddify | JSON правил маршрута (`route.rules`) или простые списки Nekoray |
 | FoxyProxy | файл экспорта настроек (новый и старый формат) |
-| Clash, Mihomo | `rules:` из конфига или сами строки `DOMAIN-SUFFIX,site.com,Proxy` |
+| Clash, Mihomo | Список `rules:` из YAML или отдельные строки `DOMAIN-SUFFIX,site.com,Proxy`. Комментарии YAML и правила из `sub-rules:` в основной список не попадают. |
 | AutoProxy, GFWList | список, в том числе в base64 |
 | PAC | обычный `FindProxyForURL` с `shExpMatch`, `dnsDomainIs`, `isInNet` |
 | Сервер Hysteria | ACL (как в «Списки» → «Конвертер») |
