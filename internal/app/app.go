@@ -325,6 +325,7 @@ func (c *Controller) routingLocked() (*rules.Set, []hysteria.Profile, []string) 
 	for _, id := range set.Profiles() {
 		used[id] = true
 	}
+	var routed map[string]bool
 	for _, p := range c.proxies {
 		// A server only proxies use runs while they use it (proxysleep.go).
 		id := c.proxyProfileLocked(p)
@@ -332,6 +333,14 @@ func (c *Controller) routingLocked() (*rules.Set, []hysteria.Profile, []string) 
 			continue
 		}
 		if !used[id] && !groups.IsGroupID(id) && c.proxyAwake[id] == nil && c.runRouted[id] {
+			// used has not expanded groups or chain ingress yet. Compare
+			// like with like before starting the proxy-only idle window.
+			if routed == nil {
+				routed = c.routedLocked()
+			}
+			if routed[id] {
+				continue
+			}
 			// It ran for the rules until now: it sleeps once its proxies
 			// are idle, not at once under a connection of theirs.
 			if c.proxyAwake == nil {
