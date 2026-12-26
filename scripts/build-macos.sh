@@ -15,6 +15,7 @@ if [ -n "$(git status --porcelain 2>/dev/null)" ]; then build="$build-dirty"; fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 deps=build/deps.json
+minimum=$(plutil -extract LSMinimumSystemVersion raw -o - build/macos/Info.plist)
 dep() { plutil -extract "$1" raw -o - "$deps"; }
 check() { # file sha256
 	got=$(shasum -a 256 "$1" | cut -d' ' -f1)
@@ -27,8 +28,8 @@ check() { # file sha256
 for arch in arm64 amd64; do
 	echo "== HyRoute $arch"
 	CGO_ENABLED=1 GOOS=darwin GOARCH=$arch \
-		CGO_LDFLAGS="-framework UniformTypeIdentifiers -mmacosx-version-min=11.0" \
-		CGO_CFLAGS="-mmacosx-version-min=11.0" \
+		CGO_LDFLAGS="-framework UniformTypeIdentifiers -mmacosx-version-min=$minimum" \
+		CGO_CFLAGS="-mmacosx-version-min=$minimum" \
 		go build -trimpath -tags desktop,production \
 		-ldflags "-s -w -X main.version=$version -X main.build=$build" \
 		-o "$work/HyRoute-$arch" ./cmd/hyroute
