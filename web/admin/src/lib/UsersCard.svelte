@@ -178,7 +178,7 @@
   };
 </script>
 
-<section class="card">
+<section class="card settings-table">
   <h2>{t('settings.users')}</h2>
   {#if error}<div class="note error">{error.message}</div>{/if}
   <table>
@@ -195,11 +195,11 @@
     <tbody>
       {#each users as u (u.id)}
         <tr class:off={u.disabled}>
-          <td>{u.username}{#if u.id === me?.id} <span class="badge">{t('users.you')}</span>{/if}</td>
-          <td class="muted">{t(`role.${u.role}` as Key)}</td>
-          {#if manage}<td class="muted">{scopeText(u.scope)}</td>{/if}
-          <td class:blocked={u.disabled}>{u.disabled ? t('users.blocked') : t('users.active')}</td>
-          <td class="muted">{when(u.lastLoginAt)}</td>
+          <td data-label={t('users.name')}>{u.username}{#if u.id === me?.id} <span class="badge">{t('users.you')}</span>{/if}</td>
+          <td data-label={t('users.role')} class="muted">{t(`role.${u.role}` as Key)}</td>
+          {#if manage}<td data-label={t('scope.title')} class="muted">{scopeText(u.scope)}</td>{/if}
+          <td data-label={t('users.state')} class:blocked={u.disabled}>{u.disabled ? t('users.blocked') : t('users.active')}</td>
+          <td data-label={t('users.lastLogin')} class="muted">{when(u.lastLoginAt)}</td>
           <td class="act">
             {#if mayManage(u)}
               <Menu label={t('users.actions')}>
@@ -315,7 +315,8 @@
   .create { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
   .create p { margin: 0; }
   h3 { margin: 4px 0 0; }
-  .form { display: flex; flex-direction: column; gap: 12px; min-width: 320px; }
+  .form { display: flex; flex-direction: column; gap: 12px; }
+  .form .seg { flex-wrap: wrap; }
   p { margin: 0 0 12px; max-width: 520px; }
   .form p { margin: 0; }
   section p.small { margin: 10px 0 0; }

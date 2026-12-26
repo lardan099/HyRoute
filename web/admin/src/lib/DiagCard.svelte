@@ -40,17 +40,19 @@
 {#if error}<div class="note error small">{error.message}</div>{/if}
 {#if list}
   <p class="small files">{t('diag.files', { n: list.files.length, size: bytes(list.size) })}</p>
-  <table>
-    <tbody>
-      {#each list.files as f (f.name)}
-        <tr>
-          <td class="mono">{f.name}</td>
-          <td class="muted small">{f.about}</td>
-          <td class="muted small size">{bytes(f.size)}</td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
+  <div class="files-list">
+    <table>
+      <tbody>
+        {#each list.files as f (f.name)}
+          <tr>
+            <td class="mono">{f.name}</td>
+            <td class="muted small">{f.about}</td>
+            <td class="muted small size">{bytes(f.size)}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
   {#if !list.controllerLog}<p class="small muted">{t('diag.noLog')}</p>{/if}
   <div class="row">
     <a class="dl" href={'/api/v1/diag/bundle?jobs=' + list.jobs} download={list.name}>{t('diag.download')}</a>
@@ -64,6 +66,14 @@
   .files { margin-top: 12px; }
   table { margin: 6px 0 10px; }
   td { padding: 5px 8px; border-top: 1px solid var(--border); vertical-align: top; }
+  .files-list { container-type: inline-size; }
+  @container (max-width: 440px) {
+    table, tbody { display: block; }
+    tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-top: 1px solid var(--border); padding: 6px 0; }
+    td { padding: 2px 0; border: 0; overflow-wrap: anywhere; }
+    td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+    .size { padding-left: 6px; }
+  }
   .size { text-align: right; white-space: nowrap; }
   .row { gap: 8px; margin-top: 8px; }
   .hint { margin-top: 10px; }
