@@ -51,9 +51,7 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
       - run: go vet ./...
-      # The server manager's remote tests run GNU tools: it manages Linux
-      # servers.
-      - run: go test $(go list ./... | grep -v /srvmgr/remote)
+      - run: go test ./...
       # HyRoute.app (universal) from this commit, for testers: the run's
       # artifacts.
       - name: App bundle

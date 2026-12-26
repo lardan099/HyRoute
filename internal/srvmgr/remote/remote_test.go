@@ -155,8 +155,8 @@ func TestHasSystemCommand(t *testing.T) {
 // A backup never writes through a symlink at its name, and a rename never
 // moves into a directory a symlink at the target points to.
 func TestCopyAndRenameKeepSymlinkTargets(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("needs a POSIX shell")
+	if runtime.GOOS != "linux" {
+		t.Skip("runs GNU cp --remove-destination and mv -T on the local host")
 	}
 	ctx := context.Background()
 	dir := t.TempDir()
