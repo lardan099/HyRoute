@@ -249,6 +249,24 @@ h3 { font-size: 14px; margin: 14px 0 8px; font-weight: 600; }
 
 table { border-collapse: collapse; width: 100%; }
 
+/* The sidebar can leave less room for Settings on a tablet than on a
+   phone. Stack each record when its own card gets narrow. Keep the users'
+   action menu outside any scrolling or clipping wrapper. */
+.settings-table { container: settings / inline-size; }
+.settings-table td[data-label] { overflow-wrap: anywhere; }
+@container settings (max-width: 660px) {
+  .settings-table table, .settings-table tbody, .settings-table tr { display: block; }
+  .settings-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .settings-table tr { border-top: 1px solid var(--border); padding: 8px 0; }
+  .settings-table table td { display: block; padding: 4px 0; border: 0; max-width: none; }
+  .settings-table td[data-label]::before {
+    content: attr(data-label);
+    margin-right: 8px;
+    color: var(--muted);
+    font: 600 12.5px var(--font);
+  }
+}
+
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--pending); flex: none; display: inline-block; }
 .dot.ok { background: var(--direct); }
 .dot.wait { background: var(--warn); }
@@ -276,11 +294,12 @@ table { border-collapse: collapse; width: 100%; }
   width: min(640px, 94vw);
   max-height: 90vh;
   overflow: auto;
+  overflow-wrap: anywhere;
   padding: 22px 24px;
   animation: pop 0.14s ease-out;
 }
 .dialog h2 { font-size: 17px; }
-.dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.dialog .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.99); } }

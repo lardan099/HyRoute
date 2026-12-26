@@ -141,7 +141,7 @@
 
 <style>
   h2 { margin-bottom: 10px; }
-  p { margin: 0 0 6px; }
+  p { margin: 0 0 6px; overflow-wrap: anywhere; }
   table { margin: 6px 0 10px; }
   td { padding: 5px 8px; border-top: 1px solid var(--border); }
   .act { text-align: right; }

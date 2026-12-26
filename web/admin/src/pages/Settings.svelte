@@ -72,7 +72,7 @@
   {#if changed}<div class="note ok">{t('settings.passwordChanged')}</div>{/if}
 </section>
 
-<section class="card">
+<section class="card settings-table">
   <h2>{manage ? t('settings.allSessions') : t('settings.sessions')}</h2>
   <table>
     <thead>
@@ -87,10 +87,10 @@
     <tbody>
       {#each sessions as s (s.id)}
         <tr>
-          {#if manage}<td>{who(s.userId)}</td>{/if}
-          <td class="mono">{s.ip}</td>
-          <td>{fmt(s.lastSeenAt)}{#if s.current} <span class="badge">{t('settings.current')}</span>{/if}</td>
-          <td class="ua ellipsis" title={s.userAgent}>{s.userAgent}</td>
+          {#if manage}<td data-label={t('settings.user')}>{who(s.userId)}</td>{/if}
+          <td data-label={t('settings.ip')} class="mono">{s.ip}</td>
+          <td data-label={t('settings.lastSeen')}>{fmt(s.lastSeenAt)}{#if s.current} <span class="badge">{t('settings.current')}</span>{/if}</td>
+          <td data-label={t('settings.browser')} class="ua ellipsis" title={s.userAgent}>{s.userAgent}</td>
           <td class="act">
             {#if mayEnd(s)}<button class="ghost danger" onclick={() => revoke(s)}>{s.current ? t('settings.logout') : t('settings.revoke')}</button>{/if}
           </td>
@@ -128,7 +128,7 @@
 <style>
   section { margin-top: 16px; max-width: 900px; }
   .head h2 { margin: 0; }
-  p { margin: 8px 0 0; }
+  p { margin: 8px 0 0; overflow-wrap: anywhere; }
   th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12.5px; padding: 6px 8px; }
   td { padding: 6px 8px; border-top: 1px solid var(--border); }
   .ua { max-width: 260px; }

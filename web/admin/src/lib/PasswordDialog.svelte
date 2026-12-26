@@ -56,7 +56,7 @@
 </Dialog>
 
 <style>
-  .form { display: flex; flex-direction: column; gap: 14px; min-width: 320px; }
+  .form { display: flex; flex-direction: column; gap: 14px; }
   label { display: flex; flex-direction: column; gap: 6px; }
   label span { color: var(--muted); font-size: 12.5px; }
   p { margin: 0; max-width: 420px; }
