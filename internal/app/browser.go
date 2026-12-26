@@ -259,6 +259,11 @@ func browserAppMatches(app string) []rules.AppMatch {
 	apps := []rules.AppMatch{{Pattern: app}}
 	if runtime.GOOS == "darwin" && !strings.HasSuffix(app, ".exe") {
 		apps = append(apps, rules.AppMatch{Pattern: app + " Helper"})
+		// Some Chrome builds use this exact name for the network service.
+		// A wildcard would also match renderers and unrelated processes.
+		if app == "google chrome" {
+			apps = append(apps, rules.AppMatch{Pattern: app + " Helper (Aperitif)"})
+		}
 	}
 	return apps
 }
@@ -336,8 +341,14 @@ func isBrowserRule(r rules.Rule) bool {
 }
 
 func browserRuleScope(r rules.Rule, app string) bool {
-	return strings.HasSuffix(strings.TrimSuffix(r.Name, browserHostsSuffix), browserAppSuffix(app)) &&
-		slices.Equal(r.AllApps(), browserAppMatches(app))
+	if !strings.HasSuffix(strings.TrimSuffix(r.Name, browserHostsSuffix), browserAppSuffix(app)) {
+		return false
+	}
+	got, want := r.AllApps(), browserAppMatches(app)
+	// The extension used to write only Chrome and the plain helper.
+	// Still allow removing or updating that exact pair.
+	return slices.Equal(got, want) ||
+		(app == "google chrome" && len(want) == 3 && slices.Equal(got, want[:2]))
 }
 
 func browserRuleFor(r rules.Rule, app string) bool {
@@ -512,6 +523,12 @@ func (c *Controller) BrowserAdd(e BrowserEdit) (BrowserResult, error) {
 			for i, r := range cfg.Rules {
 				if browserRuleFor(r, proc.Name) && r.On() && browserHostsRule(r) == hosts && r.Action == act && r.Profile == profile && browserRuleSite(r) == site {
 					mine = i
+					// Upgrade only the extension rule the user is editing,
+					// even when they choose the same route again.
+					if apps := browserAppMatches(proc.Name); !slices.Equal(r.AllApps(), apps) {
+						cfg.Rules[i].Apps = apps
+						changed = true
+					}
 					break
 				}
 			}
