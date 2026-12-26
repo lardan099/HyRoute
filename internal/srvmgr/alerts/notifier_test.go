@@ -281,6 +281,19 @@ func TestRetry(t *testing.T) {
 	}
 }
 
+// holdRetry lets the real request time out, but keeps the worker from
+// retrying until the test has finished adding events to the queue.
+type holdRetry struct {
+	http.RoundTripper
+	raised <-chan struct{}
+}
+
+func (h holdRetry) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := h.RoundTripper.RoundTrip(r)
+	<-h.raised
+	return resp, err
+}
+
 // A channel that does not answer holds up nobody: raising events stays
 // quick, the queue is bounded, and what did not fit is counted.
 func TestHungChannel(t *testing.T) {
@@ -289,6 +302,12 @@ func TestHungChannel(t *testing.T) {
 	h.block = make(chan struct{})
 	e.webhook(s.URL)
 	e.n.Queue, e.n.Timeout = 10, 300*time.Millisecond
+	// A slow store can take longer than Timeout + Retry to raise 40 events.
+	// The count below is for the complete burst, not a prefix of it.
+	raised := make(chan struct{})
+	release := sync.OnceFunc(func() { close(raised) })
+	defer release()
+	e.n.HTTP = &http.Client{Transport: holdRetry{s.Client().Transport, raised}}
 	e.start()
 	e.raise("server:0", model.EventServer)
 	h.wait(t, 1) // the first send hangs
@@ -299,7 +318,7 @@ func TestHungChannel(t *testing.T) {
 	if took := time.Since(start); took > 2*time.Second {
 		t.Fatalf("raising 40 events took %v with a hung channel", took)
 	}
-	// The timeout ends the hung send; the retry carries the queue.
+	release() // the retry can now take the full queue
 	h.wait(t, 1)
 	var body WebhookBody
 	json.Unmarshal(h.all()[1], &body)
