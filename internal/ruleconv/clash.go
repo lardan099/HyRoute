@@ -1,7 +1,10 @@
 package ruleconv
 
 import (
+	"iter"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // clashTypes are the rule types of Clash and Mihomo.
@@ -31,11 +34,51 @@ func clashLine(l string) bool {
 	return len(f) >= 2 && clashTypes[strings.ToUpper(f[0])]
 }
 
+// clashLines reads the rules sequence of a config or a pasted YAML list.
+// The YAML parser separates comments from quoted target names and keeps
+// the original line numbers for warnings. Bare rules are still one per line.
+func clashLines(text string) iter.Seq2[int, string] {
+	return func(yield func(int, string) bool) {
+		var doc yaml.Node
+		if yaml.Unmarshal([]byte(text), &doc) == nil && len(doc.Content) == 1 {
+			node := doc.Content[0]
+			if node.Kind == yaml.MappingNode {
+				// A config without a rules sequence has no main rules. Do
+				// not fall back to line scanning and activate sub-rules.
+				for i := 0; i < len(node.Content); i += 2 {
+					if node.Content[i].Value == "rules" {
+						node = node.Content[i+1]
+						if node.Kind == yaml.AliasNode {
+							node = node.Alias
+						}
+						break
+					}
+				}
+				if node == nil || node.Kind != yaml.SequenceNode {
+					return
+				}
+			}
+			if node.Kind == yaml.SequenceNode {
+				for _, item := range node.Content {
+					if item.Kind == yaml.ScalarNode && !yield(item.Line, item.Value) {
+						return
+					}
+				}
+				return
+			}
+		}
+		for i, line := range strings.Split(text, "\n") {
+			if !yield(i+1, line) {
+				return
+			}
+		}
+	}
+}
+
 // clash reads Clash / Mihomo rules (a config or the rules alone). Lines
 // of one type to one place in a row become one rule.
 func (c *conv) clash(text string) error {
-	for i, raw := range strings.Split(text, "\n") {
-		n := i + 1
+	for n, raw := range clashLines(text) {
 		l := strings.TrimSpace(raw)
 		if !clashLine(l) {
 			continue
