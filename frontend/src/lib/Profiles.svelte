@@ -499,18 +499,20 @@
     {/each}
   </div>
 
-  <section class="card own">
-    <Icon name="server" size={22} />
-    <div class="grow">
-      <b>Свой сервер Hysteria</b>
-      <p class="muted small">
-        Панель HyRoute Server сама ставит Hysteria на ваш VPS по SSH, настраивает её и выдаёт ссылки для HyRoute. Она работает на этом компьютере и
-        открывается в браузере; остановить — закрыть её окно на панели задач.
-      </p>
-      {#if panelError}<div class="note error">{panelError}</div>{/if}
-    </div>
-    <button onclick={openPanel} disabled={panelBusy}>{panelBusy ? 'Запуск…' : 'Открыть панель'}</button>
-  </section>
+  {#if !ui.mac}
+    <section class="card own">
+      <Icon name="server" size={22} />
+      <div class="grow">
+        <b>Свой сервер Hysteria</b>
+        <p class="muted small">
+          Панель HyRoute Server сама ставит Hysteria на ваш VPS по SSH, настраивает её и выдаёт ссылки для HyRoute. Она работает на этом компьютере и
+          открывается в браузере; остановить — закрыть её окно на панели задач.
+        </p>
+        {#if panelError}<div class="note error">{panelError}</div>{/if}
+      </div>
+      <button onclick={openPanel} disabled={panelBusy}>{panelBusy ? 'Запуск…' : 'Открыть панель'}</button>
+    </section>
+  {/if}
   {/if}
 </div>
 
