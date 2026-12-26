@@ -83,8 +83,18 @@ chrome.webRequest.onErrorOccurred.addListener(
     const host = hostOf(d.url);
     if (!host) return;
     load(d.tabId).then((t) => {
-      const h = t.hosts[host] || (t.hosts[host] = { n: 1, err: '' });
-      h.err = d.error;
+      // A request can fail after the tab has reached MAX_HOSTS. Keep the
+      // page and prefer errors (the popup lists them first). If every
+      // other host failed, replace the oldest one with the new failure.
+      if (!t.hosts[host]) {
+        const hosts = Object.keys(t.hosts);
+        if (hosts.length >= MAX_HOSTS) {
+          const other = hosts.find((k) => k !== t.top && !t.hosts[k].err) ?? hosts.find((k) => k !== t.top);
+          delete t.hosts[other];
+        }
+        t.hosts[host] = { n: 1, err: '' };
+      }
+      t.hosts[host].err = d.error;
       touch(d.tabId);
       badge(d.tabId, t);
     });
