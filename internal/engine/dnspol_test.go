@@ -1059,14 +1059,14 @@ func TestDNSUDPNotTargets(t *testing.T) {
 func TestChromeMacDoH(t *testing.T) {
 	r := newDNSRig(t, rules.Config{DefaultAction: rules.Direct}, dnspolicy.Config{BlockBrowserDoH: true}, Options{})
 	dst := netip.MustParseAddrPort("8.8.8.8:443")
-	for _, name := range []string{"google chrome", "Google Chrome Helper"} {
+	for _, name := range []string{"google chrome", "Google Chrome Helper", "Google Chrome Helper (Aperitif)"} {
 		for _, proto := range []uint8{6, 17} {
 			if !r.c.dohBlocked(&procinfo.Info{Name: name}, proto, dst, "") {
 				t.Errorf("DoH missed for %s, protocol %d", name, proto)
 			}
 		}
 	}
-	for _, name := range []string{"helper", "other helper", "google chrome updater", "google chrome helper fake"} {
+	for _, name := range []string{"helper", "other helper", "google chrome updater", "google chrome helper fake", "Google Chrome Helper (Aperitif Renderer)"} {
 		if r.c.dohBlocked(&procinfo.Info{Name: name}, 6, dst, "") {
 			t.Errorf("matched unrelated process %s", name)
 		}
