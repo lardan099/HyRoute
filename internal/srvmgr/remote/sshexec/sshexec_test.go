@@ -81,13 +81,17 @@ func TestProbe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.User == "" || p.Arch == "" || !strings.HasPrefix(p.Kernel, "Linux") || !p.Privileged() {
+	// StartLocal executes uname -sr on the test host.
+	kernel, _, _ := strings.Cut(p.Kernel, " ")
+	if p.User == "" || p.Arch == "" || !strings.EqualFold(kernel, runtime.GOOS) || !p.Privileged() {
 		t.Fatalf("%+v", p)
 	}
 }
 
-func TestFiles(t *testing.T) {
-	needShell(t)
+func TestWriteFile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the local test server needs GNU mv -T for atomic replacement")
+	}
 	srv := sshtest.StartLocal(t, "tester", fakePass)
 	c := dial(t, srv, Auth{Password: fakePass})
 	ctx := context.Background()
@@ -109,6 +113,22 @@ func TestFiles(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(dir, ".*hyroute-new")); len(left) != 0 {
 		t.Fatalf("staged file left: %v", left)
 	}
+	if err := c.WriteFile(ctx, "relative/path", data, remote.FileSpec{Mode: 0o600}); err == nil {
+		t.Fatal("relative path accepted")
+	}
+}
+
+func TestReadFile(t *testing.T) {
+	needShell(t)
+	srv := sshtest.StartLocal(t, "tester", fakePass)
+	c := dial(t, srv, Auth{Password: fakePass})
+	ctx := context.Background()
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config.yaml")
+	data := bytes.Repeat([]byte("listen: :443\n"), 5000)
+	if err := os.WriteFile(target, data, 0o640); err != nil {
+		t.Fatal(err)
+	}
 	for _, sudo := range []bool{false, true} {
 		b, err := c.ReadFile(ctx, target, sudo)
 		if err != nil || !bytes.Equal(b, data) {
@@ -119,9 +139,6 @@ func TestFiles(t *testing.T) {
 		if _, err := c.ReadFile(ctx, filepath.Join(dir, "missing"), sudo); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("missing file (sudo %v): %v", sudo, err)
 		}
-	}
-	if err := c.WriteFile(ctx, "relative/path", data, remote.FileSpec{Mode: 0o600}); err == nil {
-		t.Fatal("relative path accepted")
 	}
 
 	// A file over the limit is an error, never a cut-short read.
