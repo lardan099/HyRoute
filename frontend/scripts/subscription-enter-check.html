@@ -1,0 +1,124 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>HyRoute subscription keyboard checks</title>
+<!-- Serve frontend/ on localhost after building. Only a mock Bridge is used. -->
+<pre id="result">Checking…</pre>
+<iframe title="Test window" width="1100" height="800"></iframe>
+<script type="module">
+  function fixture(setup) {
+    const store = new Map(setup ? [['hyroute.setup.step', 'server']] :
+      [['hyroute.expert', '1'], ['hyroute.setup.done', '1'], ['hyroute.page', 'subs']]);
+    Object.defineProperty(window, 'localStorage', {
+      value: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
+    });
+    const data = {
+      Platform: 'macos', StartupNotice: '', Updates: {}, System: { protectedLocation: true },
+      Status: { state: 'disconnected', tunnels: [], warnings: [], settingsRev: 1, subsOK: true },
+      Settings: { defaultAction: 'direct', rules: [], rev: 1 },
+      Groups: { groups: [] }, Profiles: [], Subscriptions: [], Proxies: [], RunningApps: [],
+    };
+    window.requests = [];
+    window.adds = 0;
+    window.runtime = { EventsOn: () => () => {} };
+    window.go = { main: { Bridge: {
+      Mode: async () => 'normal',
+      Call: async method => {
+        if (method === 'PreviewSubscription') return new Promise((resolve, reject) => window.requests.push({ resolve, reject }));
+        if (method === 'AddSubscription') {
+          window.adds++;
+          return { name: 'Demo', profiles: 1 };
+        }
+        if (!(method in data)) throw Error('Unexpected call: ' + method);
+        return structuredClone(data[method]);
+      },
+    }}};
+  }
+  const result = document.querySelector('#result');
+  const frame = document.querySelector('iframe');
+  const failures = [];
+  let checks = 0;
+  const tick = () => new Promise(resolve => setTimeout(resolve, 40));
+  try {
+    const html = await (await fetch('../dist/index.html')).text();
+    for (const setup of [true, false]) {
+      const label = setup ? 'Setup' : 'Subscriptions';
+      const ready = new Promise(resolve => frame.onload = resolve);
+      frame.srcdoc = html.replaceAll('"/assets/', '"/dist/assets/')
+        .replace('<head>', '<head><script>(' + fixture.toString() + ')(' + setup + ')<\/script>');
+      await ready;
+      const w = frame.contentWindow, doc = frame.contentDocument;
+      const check = (ok, msg) => { checks++; if (!ok) failures.push(label + ': ' + msg); };
+      const input = () => doc.querySelector(setup ? '.setup textarea' : '.card input[placeholder^="https://"]');
+      for (let i = 0; i < 50 && !input(); i++) await tick();
+      const field = input();
+      if (!field) throw Error(label + ': no input');
+      field.value = 'https://example.invalid/demo';
+      field.dispatchEvent(new w.Event('input', { bubbles: true }));
+      await tick();
+      function enter() {
+        field.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      }
+      enter();
+      await tick();
+      check(w.requests.length === 1, 'first Enter starts preview');
+      enter();
+      await tick();
+      check(w.requests.length === 1, 'second Enter ignored while waiting');
+      for (const req of w.requests.splice(0)) req.reject(Error('Test retry'));
+      await tick();
+      check(doc.body.textContent.includes('Test retry'), 'preview error shown');
+      enter();
+      await tick();
+      check(w.requests.length === 1, 'Enter works again after failure');
+      enter();
+      await tick();
+      for (const req of w.requests.splice(0)) {
+        req.resolve({ token: 'demo', count: 1, title: 'Demo', warnings: [], errors: [], names: ['Example'] });
+      }
+      await tick();
+      check(!doc.body.textContent.includes('Test retry'), 'retry clears error');
+      check(setup ? w.adds === 1 : w.adds === 0 && !!doc.querySelector('.preview'), 'single add or preview');
+      if (!setup) {
+        const edit = async value => {
+          field.value = value;
+          field.dispatchEvent(new w.Event('input', { bubbles: true }));
+          await tick();
+        };
+        const a = field.value, b = 'https://example.invalid/other';
+        await edit(b);
+        check(!doc.querySelector('.preview'), 'changing the link hides the previous preview');
+        await edit(a);
+        check(!!doc.querySelector('.preview'), 'restoring the link restores the preview');
+        enter();
+        await tick();
+        await edit(b);
+        w.requests.shift().reject(Error('Old preview failed'));
+        await tick();
+        check(!doc.body.textContent.includes('Old preview failed'), 'late error from the first link not shown for the second');
+        check(!doc.querySelector('.preview') && w.adds === 0, 'no stale preview or add');
+        enter();
+        await tick();
+        await edit('  ' + b + ' ');
+        w.requests.shift().reject(Error('Current preview failed'));
+        await tick();
+        check(doc.body.textContent.includes('Current preview failed'), 'same trimmed link keeps its error');
+        await edit(a);
+        check(!doc.body.textContent.includes('Current preview failed'), 'editing a failed link hides its error');
+        enter();
+        await tick();
+        await edit(b);
+        w.requests.shift().resolve({ token: 'first', count: 1, title: 'First', warnings: [], errors: [], names: [] });
+        await tick();
+        check(!doc.querySelector('.preview'), 'late success stays hidden for a different link');
+        enter();
+        await tick();
+        w.requests.shift().resolve({ token: 'second', count: 1, title: 'Second', warnings: [], errors: [], names: [] });
+        await tick();
+        check(doc.querySelector('.preview input')?.value === 'Second', 'second link can be previewed after editing');
+      }
+    }
+    result.textContent = failures.length ? 'FAIL: ' + failures.join('; ') : 'PASS: ' + checks + ' keyboard checks';
+  } catch (e) {
+    result.textContent = 'ERROR: ' + e;
+  }
+</script>

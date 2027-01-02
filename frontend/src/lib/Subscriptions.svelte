@@ -21,7 +21,9 @@
   // the field holds another link, «Добавить» must not add the old one.
   const shown = $derived(preview && url.trim() === checkedURL ? preview : null);
   let busy = $state('');
-  let error = $state('');
+  // A failed preview belongs to its link, just like a successful one.
+  let error = $state<string | { link: string; message: string }>('');
+  const shownError = $derived(typeof error === 'string' ? error : error.link === url.trim() ? error.message : '');
   let okMsg = $state('');
   let showNames = $state(false);
 
@@ -68,23 +70,24 @@
     };
   });
 
-  async function step<T>(label: string, f: () => Promise<T>): Promise<T | undefined> {
+  async function step<T>(label: string, f: () => Promise<T>, previewURL?: string): Promise<T | undefined> {
     busy = label;
     error = '';
     okMsg = '';
     try {
       return await f();
     } catch (e) {
-      error = errText(e);
+      error = previewURL ? { link: previewURL, message: errText(e) } : errText(e);
     } finally {
       busy = '';
     }
   }
 
   async function check() {
+    if (busy !== '') return;
     const u = url.trim();
     preview = null;
-    const pv = await step('check', () => api.PreviewSubscription(u));
+    const pv = await step('check', () => api.PreviewSubscription(u), u);
     if (pv) {
       preview = pv;
       checkedURL = u;
@@ -381,7 +384,7 @@
         </div>
       </div>
     {/if}
-    {#if error}<div class="note error">{hide(error)}</div>{/if}
+    {#if shownError}<div class="note error">{hide(shownError)}</div>{/if}
     {#if okMsg}<div class="note ok">{hide(okMsg)}</div>{/if}
   </section>
 

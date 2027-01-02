@@ -116,6 +116,7 @@
   const otherProto = /^\s*(vmess|trojan|ss|ssr|tuic|wireguard|wg|hysteria|socks5?|https?proxy):\/\//i;
 
   async function addLink() {
+    if (busy) return;
     const t = link.trim();
     error = '';
     added = '';

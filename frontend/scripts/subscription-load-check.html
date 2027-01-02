@@ -70,7 +70,7 @@
     await wait(40);
     check(hasName('Recovered subscription'), 'Recovery displays subscription');
     check(!hasError('Initial list unavailable'), 'Recovery clears list failure');
-    const input = doc.querySelector('input[placeholder="https://example.com/sub/…"]');
+    const input = doc.querySelector('.card input[placeholder^="https://"]');
     input.value = 'https://example.invalid/sub';
     input.dispatchEvent(new win.Event('input', { bubbles: true }));
     await wait(25);
